@@ -35,8 +35,11 @@ Please include, as much as you can:
 ## Scope
 
 Reports about the code in this repository are in scope. promptargs is a template argument
-substitution library that reads GITHUB_TOKEN for auto-detection and renders user templates,
-so security issues in the tool itself, its dependencies, and their integration are all relevant.
+substitution library that renders user and repository-controlled templates, auto-detects values
+from git and the process environment (credential-looking names and values such as GITHUB_TOKEN
+are deliberately refused), and serves a loopback-only Builder UI (`promptargs ui`) guarded by a
+per-run token, so security issues in the tool itself, its dependencies, and their integration
+are all relevant.
 When in doubt, report it privately and let us triage — we would rather hear about a non-issue
 than miss a real one.
 
