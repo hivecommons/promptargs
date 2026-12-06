@@ -1,0 +1,1 @@
+Policy smoke test for hivecommons/hive#21497; safe to delete.
