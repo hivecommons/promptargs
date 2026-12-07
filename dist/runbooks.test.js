@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -175,5 +175,58 @@ test('ui runbook names only events ui.ts emits, with error classes log.ts define
     }
     const contributing = readFileSync(join(ROOT, 'CONTRIBUTING.md'), 'utf-8');
     assert.ok(contributing.includes('runbooks/ui-wont-start.md'), 'CONTRIBUTING.md no longer points at runbooks/ui-wont-start.md');
+});
+test('template-not-found runbook names only events and error classes log.ts defines, quotes messages the code prints, and is linked', () => {
+    const runbook = readFileSync(join(RUNBOOKS, 'template-not-found.md'), 'utf-8');
+    const events = new Set([...logSource.matchAll(/\| '([a-z_]+)'/g)].map((x) => x[1]));
+    const named = [...runbook.matchAll(/`((?:loader|cli)_[a-z_]+)`/g)].map((x) => x[1]);
+    assert.ok(named.includes('loader_dir_symlink') && named.includes('loader_dir_unreadable'), 'runbook no longer names both loader diagnostics');
+    for (const e of named)
+        assert.ok(events.has(e), `runbook names an event log.ts does not declare: ${e}`);
+    const classes = errorClassesFromSource();
+    const classLists = [...runbook.matchAll(/\(`error_class` ([^)]+)\)/g)];
+    assert.ok(classLists.length >= 2, 'runbook no longer names error classes in the form (`error_class` `x`, ...)');
+    for (const m of classLists) {
+        for (const c of m[1].matchAll(/`([a-z_]+)`/g))
+            assert.ok(classes.has(c[1]), `runbook names an unknown error_class: ${c[1]}`);
+    }
+    const sources = ['loader.ts', 'cli.ts', 'commands.ts', 'flags.ts']
+        .map((f) => readFileSync(join(ROOT, 'src', f), 'utf-8'))
+        .join('\n');
+    for (const text of [
+        'is a symlink; the project .prompts directory must be a real directory',
+        'cannot stat',
+        'cannot read',
+        'cannot resolve',
+        'could not be read',
+        'unreachable: name collides with the',
+        'not found.',
+    ]) {
+        assert.ok(runbook.includes(text), `runbook no longer quotes "${text}"`);
+        assert.ok(sources.includes(text), `the code no longer prints "${text}"; update the runbook`);
+    }
+    assert.ok(readFileSync(join(RUNBOOKS, 'README.md'), 'utf-8').includes('(template-not-found.md)'), 'runbooks/README.md does not link template-not-found.md');
+    assert.ok(readFileSync(join(ROOT, 'CONTRIBUTING.md'), 'utf-8').includes('runbooks/template-not-found.md'), 'CONTRIBUTING.md does not link runbooks/template-not-found.md');
+});
+test('template-not-found runbook is right that .prompts/ is not searched for upward', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'promptargs-runbook-'));
+    try {
+        const sub = join(dir, 'sub');
+        const home = join(dir, 'home');
+        mkdirSync(home);
+        mkdirSync(join(dir, '.prompts'));
+        mkdirSync(sub);
+        writeFileSync(join(dir, '.prompts', 'probe.md'), 'hi');
+        const env = { ...process.env, HOME: home, USERPROFILE: home };
+        delete env.PROMPTARGS_LOG;
+        const atRoot = spawnSync(process.execPath, [CLI, 'show', 'probe'], { cwd: dir, encoding: 'utf-8', env, timeout: 30_000 });
+        assert.strictEqual(atRoot.status, 0, atRoot.stderr);
+        const below = spawnSync(process.execPath, [CLI, 'show', 'probe'], { cwd: sub, encoding: 'utf-8', env, timeout: 30_000 });
+        assert.strictEqual(below.status, 1, 'a subdirectory found the parent .prompts/; the runbook first row is now wrong');
+        assert.match(below.stderr, /Template "probe" not found\./);
+    }
+    finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
 });
 //# sourceMappingURL=runbooks.test.js.map

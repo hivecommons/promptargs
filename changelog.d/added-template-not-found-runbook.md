@@ -1,0 +1,1 @@
+Add `runbooks/template-not-found.md` for `Template "<name>" not found.` and missing-template reports, naming the `loader_dir_symlink` and `loader_dir_unreadable` diagnostics, with drift tests pinning it to the loader. (#491)

@@ -1,0 +1,22 @@
+# A template is not found or not listed
+
+Use this runbook when a user reports `Template "<name>" not found.`, when a template is missing from `promptargs list`, or when `promptargs` runs a different template than they expected. Everything here happens on the user's machine. Templates are loaded from exactly two places: `.prompts/` in the current working directory (project) and `~/.prompts/` (user).
+
+Ask the reporter for the output of `promptargs list` run from the same directory, and for a re-run with `PROMPTARGS_LOG=json` set. Where a cause has an `event`, the row below names it as it appears in stderr.
+
+| Symptom | `event` | Cause | Fix |
+| --- | --- | --- | --- |
+| `Template "<name>" not found.` and the template is absent from `promptargs list` | none | Run from a subdirectory or another checkout. The project directory is `.prompts/` in the current working directory only and is not searched for upward | `cd` to the directory that holds `.prompts/`, or copy the template to `~/.prompts/` |
+| Same, and the file is in the right `.prompts/` | none | The file does not end in `.md`, or the name differs from the file name without `.md` (the match is case-sensitive) | Rename the file to `<name>.md` |
+| Same, and the file is a symlink | none | Dangling symlinks and symlinks to directories are skipped without a message | Point the link at an existing file inside the same `.prompts/` |
+| `promptargs: <dir> is a symlink; the project .prompts directory must be a real directory`, and no project templates load | `loader_dir_symlink` | The project `.prompts/` is itself a symlink, which is refused so a cloned repo cannot redirect it | Replace the link with a real directory. `~/.prompts/` may stay a symlink |
+| `promptargs: cannot stat`, `cannot read` or `cannot resolve <dir>`, and no templates load from that directory | `loader_dir_unreadable` (`error_class` `io`, `not_found`, `unknown`) | The directory is unreadable (permissions), is a file rather than a directory, or vanished while loading | Fix the permissions, or move the file and run `promptargs init` |
+| Listed with `(error: could not be read: ...)`, and running it exits 1 | `cli_error` (`error_class` `usage`) | The file is unreadable, or it is a symlink whose target is outside `.prompts/` | Fix the permissions, or move the target inside `.prompts/`. Do not suggest relaxing the escape check |
+| Listed with `(unreachable: name collides with the "<name>" subcommand; rename the file)` | none | The template is named after a subcommand such as `list` or `ui` | Rename the file |
+| The wrong template text runs | none | A project template overrides a user template with the same name | Rename one of them. `promptargs list` marks user templates with `(user)` |
+
+If none of these rows fit and a fresh install in an empty directory with `promptargs init` also fails, treat it as a broken release (see [incident-response.md](incident-response.md)).
+
+## Do not
+
+- Do not ask the reporter to paste template contents into the issue. They can hold private prompts. The `PROMPTARGS_LOG=json` output never includes contents, argument values or paths.

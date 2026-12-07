@@ -45,6 +45,8 @@ If a published version is broken for users, follow [runbooks/incident-response.m
 
 If `promptargs ui` will not start or the page answers `Forbidden`, see [runbooks/ui-wont-start.md](runbooks/ui-wont-start.md).
 
+If a user reports `Template "<name>" not found.` or a template missing from `promptargs list`, see [runbooks/template-not-found.md](runbooks/template-not-found.md).
+
 ## Pull requests
 
 - Work on a feature branch; do not push directly to `main`.
