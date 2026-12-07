@@ -189,7 +189,9 @@ test('template-not-found runbook names only events and error classes log.ts defi
   assert.ok(named.includes('loader_dir_symlink') && named.includes('loader_dir_unreadable'), 'runbook no longer names both loader diagnostics');
   for (const e of named) assert.ok(events.has(e), `runbook names an event log.ts does not declare: ${e}`);
   const classes = errorClassesFromSource();
-  for (const m of runbook.matchAll(/`error_class` \(([^)]+)\)/g)) {
+  const classLists = [...runbook.matchAll(/\(`error_class` ([^)]+)\)/g)];
+  assert.ok(classLists.length >= 2, 'runbook no longer names error classes in the form (`error_class` `x`, ...)');
+  for (const m of classLists) {
     for (const c of m[1].matchAll(/`([a-z_]+)`/g)) assert.ok(classes.has(c[1]), `runbook names an unknown error_class: ${c[1]}`);
   }
 
