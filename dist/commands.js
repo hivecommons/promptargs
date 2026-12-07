@@ -105,7 +105,7 @@ export function doShow(templateName) {
     }
     const collision = subcommandCollision(tpl.name);
     if (collision)
-        console.error(sanitizeForTerminal(collision));
+        diag('cli_subcommand_collision', { status: 'unreachable' }, sanitizeForTerminal(collision));
     // Defaults are merged across repeated blanks, so {{name}} … {{name=dflt}}
     // must colour every occurrence as "has default", not just the one that
     // carries it.

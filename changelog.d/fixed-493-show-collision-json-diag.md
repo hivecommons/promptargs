@@ -1,0 +1,1 @@
+- `promptargs show` now reports a template named after a subcommand as a `cli_subcommand_collision` JSON line under `PROMPTARGS_LOG=json` instead of a plain-text line that broke the JSON stream and carried the template name. (#493)

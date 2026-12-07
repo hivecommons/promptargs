@@ -15,6 +15,7 @@ export type LogEvent =
   | 'ui_browser_open_failed'
   | 'cli_iteration'
   | 'cli_error'
+  | 'cli_subcommand_collision'
   | 'loader_dir_unreadable'
   | 'loader_dir_symlink';
 

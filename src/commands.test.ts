@@ -158,6 +158,19 @@ describe('doShow subcommand collisions', () => {
     const { err } = captureShowNamed('greet', 'Hello.\n');
     assert.strictEqual(err, '');
   });
+
+  it('emits a JSON line without the template name under PROMPTARGS_LOG=json', () => {
+    const prev = process.env.PROMPTARGS_LOG;
+    process.env.PROMPTARGS_LOG = 'json';
+    try {
+      const { out, err } = captureShowNamed('list', 'List {{dir}}.\n');
+      assert.deepStrictEqual(JSON.parse(err), { event: 'cli_subcommand_collision', status: 'unreachable' });
+      assert.ok(out.includes('List'));
+    } finally {
+      if (prev === undefined) delete process.env.PROMPTARGS_LOG;
+      else process.env.PROMPTARGS_LOG = prev;
+    }
+  });
 });
 
 describe('doInit with a symlinked project .prompts', () => {
