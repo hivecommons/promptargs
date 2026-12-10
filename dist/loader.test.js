@@ -200,6 +200,32 @@ describe('findTemplate', () => {
             rmSync(root, { recursive: true, force: true });
         }
     });
+    it('counts skipped dangling links and non-file entries under PROMPTARGS_LOG=json only', (t) => {
+        const root = mkdtempSync(join(process.cwd(), '.pa-skip-'));
+        const prompts = join(root, '.prompts');
+        mkdirSync(prompts);
+        mkdirSync(join(prompts, 'folder.md'));
+        symlinkSync(join(root, 'missing.txt'), join(prompts, 'dangling.md'));
+        writeFileSync(join(prompts, 'plain.md'), 'plain');
+        const prev = process.env.PROMPTARGS_LOG;
+        const warn = t.mock.method(console, 'error', () => { });
+        try {
+            delete process.env.PROMPTARGS_LOG;
+            loadTemplates(root);
+            assert.strictEqual(warn.mock.callCount(), 0, 'default output stays silent');
+            process.env.PROMPTARGS_LOG = 'json';
+            loadTemplates(root);
+            const lines = warn.mock.calls.map(c => JSON.parse(String(c.arguments[0])));
+            assert.deepStrictEqual(lines, [{ event: 'loader_entries_skipped', status: 'project', count: 2 }]);
+        }
+        finally {
+            if (prev === undefined)
+                delete process.env.PROMPTARGS_LOG;
+            else
+                process.env.PROMPTARGS_LOG = prev;
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
     it('refuses symlinks whose real target escapes the .prompts dir', () => {
         const root = mkdtempSync(join(process.cwd(), '.pa-escape-'));
         const prompts = join(root, '.prompts');

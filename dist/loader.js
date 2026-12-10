@@ -54,6 +54,9 @@ function loadFromDir(dir, source) {
     }
     const realDirPrefix = realDir.endsWith(sep) ? realDir : realDir + sep;
     const templates = [];
+    // Dangling links and *.md entries that are not files are skipped without a
+    // message; count them so PROMPTARGS_LOG=json can say the skip happened.
+    let skipped = 0;
     for (const entry of entries) {
         const f = entry.name;
         if (!f.endsWith('.md'))
@@ -62,10 +65,13 @@ function loadFromDir(dir, source) {
         const isLink = entry.isSymbolicLink();
         try {
             const isFile = isLink ? statSync(path).isFile() : entry.isFile();
-            if (!isFile)
+            if (!isFile) {
+                skipped++;
                 continue;
+            }
         }
         catch {
+            skipped++;
             continue; // dangling symlink
         }
         const template = { name: basename(f, extname(f)), content: '', path, source };
@@ -85,6 +91,8 @@ function loadFromDir(dir, source) {
         }
         templates.push(template);
     }
+    if (skipped > 0)
+        diag('loader_entries_skipped', { status: source, count: skipped });
     return templates;
 }
 export function loadTemplates(cwd) {

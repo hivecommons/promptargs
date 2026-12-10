@@ -1,0 +1,1 @@
+- Under `PROMPTARGS_LOG=json`, loading templates now logs `loader_entries_skipped` with a `count`, and a `status` of `project` or `user`, when a `.prompts/` directory holds dangling symlinks or `*.md` entries that are not files. They were skipped with no trace before, so a "template not found" report could not tell them from a missing file. Default output is unchanged. (#498)
