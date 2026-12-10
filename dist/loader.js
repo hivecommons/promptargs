@@ -92,7 +92,7 @@ function loadFromDir(dir, source) {
         templates.push(template);
     }
     if (skipped > 0)
-        diag('loader_entries_skipped', { count: skipped });
+        diag('loader_entries_skipped', { status: source, count: skipped });
     return templates;
 }
 export function loadTemplates(cwd) {

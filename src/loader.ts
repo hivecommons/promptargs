@@ -99,7 +99,7 @@ function loadFromDir(dir: string, source: 'project' | 'user'): PromptTemplate[] 
     }
     templates.push(template);
   }
-  if (skipped > 0) diag('loader_entries_skipped', { count: skipped });
+  if (skipped > 0) diag('loader_entries_skipped', { status: source, count: skipped });
   return templates;
 }
 

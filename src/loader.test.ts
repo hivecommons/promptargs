@@ -228,7 +228,7 @@ describe('findTemplate', () => {
       process.env.PROMPTARGS_LOG = 'json';
       loadTemplates(root);
       const lines = warn.mock.calls.map(c => JSON.parse(String(c.arguments[0])));
-      assert.deepStrictEqual(lines, [{ event: 'loader_entries_skipped', count: 2 }]);
+      assert.deepStrictEqual(lines, [{ event: 'loader_entries_skipped', status: 'project', count: 2 }]);
     } finally {
       if (prev === undefined) delete process.env.PROMPTARGS_LOG;
       else process.env.PROMPTARGS_LOG = prev;
