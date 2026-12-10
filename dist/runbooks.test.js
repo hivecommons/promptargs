@@ -229,4 +229,28 @@ test('template-not-found runbook is right that .prompts/ is not searched for upw
         rmSync(dir, { recursive: true, force: true });
     }
 });
+test('template-not-found runbook names the event a missing template actually logs', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'promptargs-runbook-'));
+    try {
+        const env = { ...process.env, HOME: dir, USERPROFILE: dir, PROMPTARGS_LOG: 'json' };
+        const run = spawnSync(process.execPath, [CLI, 'show', 'probe'], { cwd: dir, encoding: 'utf-8', env, timeout: 30_000 });
+        assert.strictEqual(run.status, 1, run.stderr);
+        const line = JSON.parse(run.stderr.trim().split('\n').pop() ?? '');
+        const expected = line.error_class ? `\`${line.event}\` (\`error_class\` \`${line.error_class}\`)` : `\`${line.event}\``;
+        // The not-found row and the "Same, ..." rows that refine it share one symptom, so they share its event.
+        const rows = readFileSync(join(RUNBOOKS, 'template-not-found.md'), 'utf-8').split('\n');
+        const first = rows.findIndex((r) => r.startsWith('| `Template "<name>" not found.`'));
+        assert.ok(first >= 0, 'runbook lost its `Template "<name>" not found.` row');
+        let checked = 0;
+        for (let i = first; i < rows.length && (i === first || rows[i].startsWith('| Same,')); i++) {
+            const event = rows[i].split('|')[2].trim();
+            assert.strictEqual(event, expected, `runbook row "${rows[i].slice(0, 60)}..." names ${event}, but a missing template logs ${expected}`);
+            checked++;
+        }
+        assert.ok(checked >= 2, 'runbook no longer refines the not-found row with "Same, ..." rows');
+    }
+    finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
 //# sourceMappingURL=runbooks.test.js.map
