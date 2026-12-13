@@ -1,11 +1,11 @@
-import { assertNoReservedVars } from './flags.js';
+import { assertNoReservedVars, isInlineTemplate } from './flags.js';
 import test from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expand, parseVars, VAR_PATTERN } from './parser.js';
-import { cartesian, zip } from './iterate.js';
+import { cartesian, splitUnescaped, zip } from './iterate.js';
 import { compileInlineScript } from './ui-harness.js';
 
 /**
@@ -93,10 +93,12 @@ function makeHarness(mode: 'zip' | 'cross' = 'zip'): Harness {
   const factory = compileInlineScript<() => void>('ui-update', [
     'tmpl', 'varBody', 'previewBody', 'previewCount', 'cliText', 'mode',
     'sharedCartesian', 'sharedZip', 'sharedExpand', 'VAR_PATTERN', 'assertNoReservedVars', 'parseVars',
+    'isInlineTemplate', 'splitUnescaped',
   ], `${src}\nreturn update;`);
   const update = factory(
     tmpl, varBody, previewBody, previewCount, cliText, mode,
     cartesian, zip, expand, VAR_PATTERN, assertNoReservedVars, parseVars,
+    isInlineTemplate, splitUnescaped,
   );
 
   return {

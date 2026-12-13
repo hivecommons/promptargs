@@ -7,7 +7,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { autodetect } from './autodetect.js';
 import { UsageError } from './flags.js';
-import { cartesian, zip } from './iterate.js';
+import { BACKSLASHES_BEFORE_COMMA, cartesian, splitUnescaped, zip } from './iterate.js';
 function expandPiece(piece) {
     // Glob pattern — expanded in-process (never via a shell) to avoid
     // command injection through crafted values.
@@ -19,33 +19,10 @@ function expandPiece(piece) {
     }
     return [piece];
 }
-// A run of backslashes right before a comma is read in pairs: each `\\` is a
-// literal backslash, and an odd one left over makes the comma literal. So
-// `a\,b` is one value `a,b`, while `a\\,b` is `a\` then `b`. Backslashes
-// elsewhere are kept as-is.
-const BACKSLASHES_BEFORE_COMMA = /(\\*),/g;
+// Backslash-before-comma escaping is documented beside splitUnescaped in
+// iterate.ts, which the browser builder shares.
 function unescapeCommas(raw) {
     return raw.replace(BACKSLASHES_BEFORE_COMMA, (_, bs) => '\\'.repeat(bs.length >> 1) + ',');
-}
-// Split on unescaped commas, then unescape what is left (see above).
-function splitUnescaped(raw) {
-    const pieces = [];
-    let piece = '';
-    let last = 0;
-    for (const m of raw.matchAll(BACKSLASHES_BEFORE_COMMA)) {
-        const bs = m[1].length;
-        piece += raw.slice(last, m.index) + '\\'.repeat(bs >> 1);
-        last = m.index + m[0].length;
-        if (bs % 2 === 1) {
-            piece += ',';
-        }
-        else {
-            pieces.push(piece);
-            piece = '';
-        }
-    }
-    pieces.push(piece + raw.slice(last));
-    return pieces.map(s => s.trim()).filter(Boolean);
 }
 function expandArrayValue(raw, varName) {
     // An empty value expands to nothing, like a separator-only or empty @file value

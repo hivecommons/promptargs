@@ -1,7 +1,7 @@
 /**
- * Pure array-iteration helpers shared by the CLI resolver and the browser
- * builder UI. Dependency-free so this module can be loaded directly in the
- * browser (via ui.html's <script type="module">) as well as bundled/run in
+ * Pure array-iteration and value-splitting helpers shared by the CLI
+ * resolver and the browser builder UI. Dependency-free so this module can be
+ * loaded directly in the browser (via ui.html's <script type="module">) as well as bundled/run in
  * Node, keeping both surfaces on the exact same compiled logic.
  */
 
@@ -25,4 +25,31 @@ export function zip<T>(arrays: T[][]): T[][] {
     out.push(arrays.map(a => a[i % a.length]));
   }
   return out;
+}
+
+// A run of backslashes right before a comma is read in pairs: each `\\` is a
+// literal backslash, and an odd one left over makes the comma literal. So
+// `a\,b` is one value `a,b`, while `a\\,b` is `a\` then `b`. Backslashes
+// elsewhere are kept as-is.
+export const BACKSLASHES_BEFORE_COMMA = /(\\*),/g;
+
+// Split on unescaped commas, then unescape what is left (see above).
+// Pieces are trimmed and empty ones dropped.
+export function splitUnescaped(raw: string): string[] {
+  const pieces: string[] = [];
+  let piece = '';
+  let last = 0;
+  for (const m of raw.matchAll(BACKSLASHES_BEFORE_COMMA)) {
+    const bs = m[1].length;
+    piece += raw.slice(last, m.index) + '\\'.repeat(bs >> 1);
+    last = m.index + m[0].length;
+    if (bs % 2 === 1) {
+      piece += ',';
+    } else {
+      pieces.push(piece);
+      piece = '';
+    }
+  }
+  pieces.push(piece + raw.slice(last));
+  return pieces.map(s => s.trim()).filter(Boolean);
 }

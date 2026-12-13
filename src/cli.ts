@@ -17,7 +17,7 @@ import { findTemplate } from './loader.js';
 import { resolve } from './resolver.js';
 import { renderStatus } from './status.js';
 import { startUI } from './ui.js';
-import { UsageError, assertKnownFlags, assertNoReservedVars, assertNoArgs, parseFlags, parsePort, wantsHelp, SUBCOMMANDS, assertOnlyFlags } from './flags.js';
+import { UsageError, assertKnownFlags, assertNoReservedVars, assertNoArgs, parseFlags, parsePort, wantsHelp, SUBCOMMANDS, assertOnlyFlags, isInlineTemplate } from './flags.js';
 import type { Subcommand } from './flags.js';
 import { diag, classifyError } from './log.js';
 import { doInit, doList, doShow, printEnv } from './commands.js';
@@ -126,7 +126,7 @@ async function main() {
   // Check for inline template (quoted string with {{vars}})
   let content: string;
   let name: string;
-  if (templateName.includes('{{')) {
+  if (isInlineTemplate(templateName)) {
     content = templateName;
     name = 'inline';
   } else {

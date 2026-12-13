@@ -1,11 +1,11 @@
-import { assertNoReservedVars } from './flags.js';
+import { assertNoReservedVars, isInlineTemplate } from './flags.js';
 import test from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expand, parseVars, VAR_PATTERN } from './parser.js';
-import { cartesian, zip } from './iterate.js';
+import { cartesian, splitUnescaped, zip } from './iterate.js';
 import { compileInlineScript } from './ui-harness.js';
 
 /**
@@ -255,6 +255,7 @@ function makeHarness(debounceMs = 1): Harness {
     'document', 'tmpl', 'varBody', 'presetGrid', 'modeDesc',
     'previewBody', 'previewCount', 'cliText', 'PRESETS', 'DEBOUNCE_MS',
     'parseVars', 'sharedCartesian', 'sharedZip', 'sharedExpand', 'VAR_PATTERN', 'assertNoReservedVars',
+    'isInlineTemplate', 'splitUnescaped',
   ], `let mode = 'zip';
      let debounceTimer = null;
      ${src}
@@ -267,6 +268,7 @@ function makeHarness(debounceMs = 1): Harness {
     document, tmpl, varBody, presetGrid, modeDesc,
     previewBody, previewCount, cliText, presets, debounceMs,
     parseVars, cartesian, zip, expand, VAR_PATTERN, assertNoReservedVars,
+    isInlineTemplate, splitUnescaped,
   );
 
   return {

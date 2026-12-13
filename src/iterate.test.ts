@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
-import { cartesian, zip } from './iterate.js';
+import { cartesian, splitUnescaped, zip } from './iterate.js';
 
 describe('cartesian', () => {
   it('returns a single empty combo for no arrays', () => {
@@ -28,5 +28,16 @@ describe('zip', () => {
       zip([['a', 'b', 'c'], ['1', '2']]),
       [['a', '1'], ['b', '2'], ['c', '1']],
     );
+  });
+});
+
+describe('splitUnescaped', () => {
+  it('splits on unescaped commas, trims, and drops empty pieces', () => {
+    assert.deepEqual(splitUnescaped('a.go, b.go ,c.go'), ['a.go', 'b.go', 'c.go']);
+    assert.deepEqual(splitUnescaped('a,,b,'), ['a', 'b']);
+  });
+  it('reads backslashes before a comma in pairs', () => {
+    assert.deepEqual(splitUnescaped('a\\,b,c'), ['a,b', 'c']);
+    assert.deepEqual(splitUnescaped('C:\\dir\\\\,D:\\x'), ['C:\\dir\\', 'D:\\x']);
   });
 });
