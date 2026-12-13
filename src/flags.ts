@@ -16,6 +16,14 @@ export function subcommandCollision(name: string): string | undefined {
     : undefined;
 }
 
+// The CLI reads its first argument as an inline template only when it holds a
+// {{ opener and does not start with -- (anything else is looked up as a
+// template name, or rejected as a misplaced flag). Shared with the browser
+// builder so the command it copies is read the same way.
+export function isInlineTemplate(arg: string): boolean {
+  return !arg.startsWith('--') && arg.includes('{{');
+}
+
 export function assertNoReservedVars(vars: { name: string }[]): void {
   for (const v of vars) {
     if (v.name === 'help') {

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
-import { UsageError, assertKnownFlags, wantsHelp, assertNoArgs, parseFlags, parsePort, assertOnlyFlags } from './flags.js';
+import { UsageError, assertKnownFlags, wantsHelp, assertNoArgs, parseFlags, parsePort, assertOnlyFlags, isInlineTemplate } from './flags.js';
 describe('parseFlags', () => {
     it('parses --key=value', () => {
         assert.deepStrictEqual(parseFlags(['--file=a.go']), { file: 'a.go' });
@@ -145,6 +145,14 @@ describe('assertOnlyFlags', () => {
     it('lists every allowed flag comma-separated in the error', () => {
         assert.throws(() => assertOnlyFlags({ prot: '3700' }, ['port', 'host'], 'ui'), (err) => err instanceof UsageError &&
             err.message === 'Unknown flag --prot: ui only accepts --port=<value>, --host=<value>');
+    });
+});
+describe('isInlineTemplate', () => {
+    it('is true only for an argument with a {{ opener that does not start with --', () => {
+        assert.equal(isInlineTemplate('Hello {{name}}'), true);
+        assert.equal(isInlineTemplate('review'), false);
+        assert.equal(isInlineTemplate('--name={{x}}'), false);
+        assert.equal(isInlineTemplate('Hello {name}'), false);
     });
 });
 //# sourceMappingURL=flags.test.js.map

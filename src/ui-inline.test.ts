@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { resolve } from './resolver.js';
 import type { TemplateVar } from './parser.js';
 import { compileInlineScript } from './ui-harness.js';
+import { splitUnescaped } from './iterate.js';
 
 /**
  * Regression tests for ui.html's browser <script>.
@@ -16,8 +17,9 @@ import { compileInlineScript } from './ui-harness.js';
  * (see issue #62). ui.html now imports parseVars/expand from './parser.js'
  * and cartesian/zip from './iterate.js' directly (the exact compiled modules
  * the CLI runs), served by ui.ts alongside the page. These tests assert that
- * wiring stays in place and only the browser-only helpers (splitValues,
- * esc, escHtml — which have no CLI counterpart) remain hand-written.
+ * wiring stays in place and only the browser-only helpers (esc, escHtml and
+ * splitValues' UI-only guards, which have no CLI counterpart) remain
+ * hand-written.
  */
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -41,7 +43,7 @@ function extractFunction(name: string): string {
 
 function instantiate<T>(name: string): T {
   const src = extractFunction(name);
-  return compileInlineScript<T>(`ui-fn-${name}`, [], `return ${src};`)();
+  return compileInlineScript<T>(`ui-fn-${name}`, ['splitUnescaped'], `return ${src};`)(splitUnescaped);
 }
 
 const uiSplitValues = instantiate<(raw: string, source: string) => string[]>('splitValues');
@@ -50,10 +52,11 @@ const uiEscHtml = instantiate<(s: string) => string>('escHtml');
 
 test('ui.html imports the canonical grammar/iteration modules instead of reimplementing them', () => {
   assert.match(uiHtml, /import \{ parseVars, expand as \w+, VAR_PATTERN \} from '\.\/parser\.js';/);
-  assert.match(uiHtml, /import \{ cartesian as \w+, zip as \w+ \} from '\.\/iterate\.js';/);
+  assert.match(uiHtml, /import \{ cartesian as \w+, zip as \w+, splitUnescaped \} from '\.\/iterate\.js';/);
+  assert.match(uiHtml, /import \{ assertNoReservedVars, isInlineTemplate \} from '\.\/flags\.js';/);
   // The functions that used to hand-duplicate parser/resolver logic must be
   // gone — their behavior now comes solely from the imported modules.
-  for (const removed of ['parseVarsFromTemplate', 'function expand(', 'function cartesian(', 'function zip(']) {
+  for (const removed of ['parseVarsFromTemplate', 'function expand(', 'function cartesian(', 'function zip(', 'BACKSLASHES_BEFORE_COMMA', '\\u007b\\u007b']) {
     assert.ok(!uiHtml.includes(removed), `${removed} should no longer be defined in ui.html`);
   }
 });
