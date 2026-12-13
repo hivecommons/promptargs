@@ -12,6 +12,13 @@ export function subcommandCollision(name) {
         ? `(unreachable: name collides with the "${name}" subcommand; rename the file)`
         : undefined;
 }
+// The CLI reads its first argument as an inline template only when it holds a
+// {{ opener and does not start with -- (anything else is looked up as a
+// template name, or rejected as a misplaced flag). Shared with the browser
+// builder so the command it copies is read the same way.
+export function isInlineTemplate(arg) {
+    return !arg.startsWith('--') && arg.includes('{{');
+}
 export function assertNoReservedVars(vars) {
     for (const v of vars) {
         if (v.name === 'help') {

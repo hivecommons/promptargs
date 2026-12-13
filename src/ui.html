@@ -659,12 +659,12 @@
 <script type="module">
 // Import the canonical {{var}} grammar and iteration logic from the same
 // compiled modules the CLI runs, instead of hand-reimplementing them here
-// (see issue #69). Only splitValues/esc/escHtml stay UI-local: they encode
-// browser-only concerns (no glob/file access, HTML escaping) with no CLI
-// counterpart to drift from.
+// (see issue #69). Only esc/escHtml and splitValues' browser-only guards
+// (no glob/file access) stay UI-local; the comma splitting and the
+// inline-template rule come from the CLI's own modules.
 import { parseVars, expand as sharedExpand, VAR_PATTERN } from './parser.js';
-import { assertNoReservedVars } from './flags.js';
-import { cartesian as sharedCartesian, zip as sharedZip } from './iterate.js';
+import { assertNoReservedVars, isInlineTemplate } from './flags.js';
+import { cartesian as sharedCartesian, zip as sharedZip, splitUnescaped } from './iterate.js';
 
 (function () {
   const DEBOUNCE_MS = 120;
@@ -817,27 +817,10 @@ import { cartesian as sharedCartesian, zip as sharedZip } from './iterate.js';
   function splitValues(raw, source) {
     if (!raw) return [];
     if (source === 'file') return [raw];
-    // Mirrors expandArrayValue in resolver.ts: a comma-free value is kept
-    // verbatim (no trim). Otherwise it follows splitUnescaped: `\,` is a
-    // literal comma, `\\,` a literal backslash followed by a separator, and
-    // pieces are trimmed.
+    // Like expandArrayValue in resolver.ts: a comma-free value is kept
+    // verbatim (no trim); otherwise the CLI's own splitUnescaped applies.
     if (!raw.includes(',')) return [raw];
-    const pieces = [];
-    let piece = '';
-    let last = 0;
-    for (const m of raw.matchAll(/(\\*),/g)) {
-      const bs = m[1].length;
-      piece += raw.slice(last, m.index) + '\\'.repeat(bs >> 1);
-      last = m.index + m[0].length;
-      if (bs % 2 === 1) {
-        piece += ',';
-      } else {
-        pieces.push(piece);
-        piece = '';
-      }
-    }
-    pieces.push(piece + raw.slice(last));
-    return pieces.map(s => s.trim()).filter(Boolean);
+    return splitUnescaped(raw);
   }
 
   function highlightUnfilled(html) {
@@ -937,12 +920,9 @@ import { cartesian as sharedCartesian, zip as sharedZip } from './iterate.js';
     const shellQuote = s => bareWord.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
     const dquote = s => `"${s.replace(/[\\"$`]/g, '\\$&')}"`;
     let cli = 'promptargs';
-    // Only inline what the CLI reads as an inline template: it must contain
-    // a blank opener and must not start with -- (cli.ts looks anything else up as a
-    // template name or rejects it as a misplaced flag). The opener is spelled
-    // with escapes: the tests extract update() by counting literal braces.
-    const hasInline = !text.includes('\n') && text.length < 200 &&
-      text.includes('\u007b\u007b') && !text.startsWith('--');
+    // Only inline what the CLI reads as an inline template (isInlineTemplate
+    // is the rule cli.ts applies), and only when it fits on one short line.
+    const hasInline = !text.includes('\n') && text.length < 200 && isInlineTemplate(text);
     if (hasInline) {
       cli += ` ${text.includes('!') ? shellQuote(text) : dquote(text)}`;
     } else {
