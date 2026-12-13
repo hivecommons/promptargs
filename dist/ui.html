@@ -937,7 +937,11 @@ import { cartesian as sharedCartesian, zip as sharedZip } from './iterate.js';
     const shellQuote = s => bareWord.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
     const dquote = s => `"${s.replace(/[\\"$`]/g, '\\$&')}"`;
     let cli = 'promptargs';
-    const hasInline = !text.includes('\n') && text.length < 200;
+    // Only inline what the CLI reads as an inline template: it must contain
+    // {{ and must not start with -- (cli.ts looks anything else up as a
+    // template name or rejects it as a misplaced flag).
+    const hasInline = !text.includes('\n') && text.length < 200 &&
+      text.includes('{{') && !text.startsWith('--');
     if (hasInline) {
       cli += ` ${text.includes('!') ? shellQuote(text) : dquote(text)}`;
     } else {

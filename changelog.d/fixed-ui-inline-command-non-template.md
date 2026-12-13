@@ -1,0 +1,1 @@
+- ui: the builder only inlines a template into the generated CLI command when the CLI would read it as one (it contains `{{` and does not start with `--`); otherwise it shows `promptargs <template>` with the save hint instead of a command that fails with "Template not found" (#502)

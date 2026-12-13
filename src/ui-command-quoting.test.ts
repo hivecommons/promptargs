@@ -135,3 +135,24 @@ test('a row whose name is not a blank in the template adds no flag, so the CLI d
   assert.ok(!command.includes('--file='), command);
   assert.deepEqual(shellWords(command), ['Review {{path}} for bugs.', '--path=src/main.ts']);
 });
+
+// #502: the CLI reads its first argument as an inline template only when it
+// contains {{ and does not start with --; anything else is looked up as a
+// template name (or rejected as a misplaced flag), so the builder must fall
+// back to `promptargs <template>` with the save hint.
+const SAVE_HINT = '\n<span class="cli-hint"># Save the template as .prompts/<template>.md and replace <template> with its name</span>';
+
+test('a template without {{ is not inlined, since the CLI would look it up as a template name', () => {
+  assert.equal(commandFor('Summarize the open TODOs in this repo', []), `promptargs <template>${SAVE_HINT}`);
+});
+
+test('a template starting with -- is not inlined, since the CLI rejects it as a misplaced flag', () => {
+  assert.equal(
+    commandFor('--verbose {{file}}', [{ name: 'file', values: 'a.go' }]),
+    `promptargs <template> --file=a.go${SAVE_HINT}`,
+  );
+});
+
+test('a single-line template with a blank starting with a single - is still inlined', () => {
+  assert.equal(commandFor('-{{name}}', [{ name: 'name', values: 'x' }]), 'promptargs "-{{name}}" --name=x');
+});
