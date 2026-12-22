@@ -33,6 +33,39 @@ CI also smoke-tests the built CLI with `node dist/cli.js help`; run it after `np
 
 `npm run test:coverage` (Node >= 22.8) runs the same suite with coverage thresholds enforced; use it to check that new code does not drop coverage below the gate.
 
+## Code layout
+
+`src/` holds the TypeScript source; `dist/` is its compiled mirror and is committed, because the npm package publishes compiled files (`package.json` points `main` and `bin` at `dist/`). A change to `src/` is incomplete until `npm run build` has been run and the rebuilt `dist/` is committed — CI fails when the two drift.
+
+A template run flows through the modules in roughly this order:
+
+- `cli.ts` — the `promptargs` binary. Parses argv, dispatches subcommands, and drives the template run.
+- `flags.ts` — the argument grammar: `parseFlags`, the reserved switch and subcommand name sets, flag validation, and `UsageError`.
+- `commands.ts` — the `init`, `list`, `show` and `env` subcommands.
+- `loader.ts` — finds and reads templates from `.prompts/` (project) and `~/.prompts/` (user).
+- `parser.ts` — parses `{{var}}` and `{{var=default}}` blanks and expands them with Mustache.
+- `resolver.ts` — fills each blank: flag value → auto-detected value → template default → interactive prompt. Also expands array values (comma-separated, glob, `@file`) into one run per value.
+- `autodetect.ts` — detects environment values (`branch`, `repo`, `org`, `user`, `date`, `diff`, `pr`) from git and `gh`.
+- `iterate.ts` — dependency-free value splitting and zip/cross-product iteration, shared by the resolver and the browser builder so both surfaces run the same logic.
+
+Output and support modules:
+
+- `status.ts` — renders the one-line `--status` fill state.
+- `log.ts` — opt-in structured diagnostics: with `PROMPTARGS_LOG=json`, `diag()` emits one JSON object per line to stderr.
+- `sanitize.ts` — strips terminal escape sequences from untrusted text (templates, diff output, environment values) before it reaches the terminal.
+- `truncate.ts` — dependency-free value truncation shared by `ui.ts`, `commands.ts` and `status.ts`; kept separate from `ui.ts` so importing it never pulls in the HTTP server.
+- `ui.ts` — serves the builder UI: a loopback-only HTTP server that renders `ui.html` with environment values embedded and a one-time token in the URL.
+- `ui.html` / `ui-harness.ts` — the browser builder app, and the test helper that compiles its inline script so coverage can see it.
+- `index.ts` — the library entry point: exports `parseVars`/`expand`, `autodetect`, `loadTemplates`/`findTemplate`, `resolve` and `renderStatus`.
+
+Around `src/`:
+
+- `scripts/run-tests.mjs` runs the compiled tests from `dist/` plus the `scripts/*.test.mjs` suites; `scripts/release-notes.mjs` renders `changelog.d/` fragments into release notes.
+- `examples/` holds the starter templates that `promptargs init` writes.
+- `runbooks/` holds the operator runbooks (see Releases below); `skills/promptargs/` holds the packaged agent skill.
+
+Claims in the README, `SKILL.md`, the runbooks and this file are pinned by drift tests in `src/*.test.ts` and `scripts/*.test.mjs` — they assert that documented flag and subcommand names, emitted log events, linked runbooks and tarball contents match the code. When you change documented behaviour, expect to update the matching test too; that is the convention, not an accident.
+
 ## Changelog fragments
 
 For a user-visible change, add one Markdown file to `changelog.d/` named `<category>-<slug>.md`, where the category is `added`, `changed`, `stricter` (a parsing change that now rejects input previously accepted — state old and new behavior), or `fixed`. The file holds a single user-facing line describing the change, ending with the PR or issue number, for example `(#86)`. See the existing files in `changelog.d/` for the style. `scripts/release-notes.mjs` renders these fragments, grouped by category, into the GitHub release notes when `auto-release.yml` publishes a release. Fragments stay in place and are not deleted; only fragments added since the previous tag appear in a release's notes (all fragments if there is no previous tag).
