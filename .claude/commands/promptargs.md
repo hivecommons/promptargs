@@ -131,3 +131,8 @@ Auto-detected variables:
 - `/promptargs list` — after showing env, list templates
 - `/promptargs init` — create starter templates
 - `/promptargs env` — just show env (already done in step 1)
+
+## Pitfalls
+
+- A blank with no value and no default is a usage error under `--no-interactive` (or piped stdin): the run exits 1 with `Missing value for {{name}}`. Pass `--name=value`, give it a default, or check with `promptargs show <template>` or `--status`.
+- A comma in a value fans the run out into one run per value; escape it as `\,` to keep it in a single value (`--expected="returns 200\, not 500"`), and double the backslash (`\\,`) to end a value with a backslash before the separator comma. Escaping applies to flag values, interactive answers and `@file` lines alike.

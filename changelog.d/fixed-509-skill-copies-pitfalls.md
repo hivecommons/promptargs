@@ -1,0 +1,1 @@
+The Goose, Bob and Claude Code skill copies now document the same pitfalls as the Agent Skill: an unfilled blank under `--no-interactive` exits 1 with `Missing value for {{name}}`, and a comma in a value must be escaped as `\,` (or `\\,` for a trailing backslash) so it does not fan out into multiple runs. (#509)
