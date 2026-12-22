@@ -106,6 +106,7 @@ test('help subcommand and --help flag print usage', () => {
     assert.match(res.stdout, /Usage:/);
     assert.match(res.stdout, /Flags \(place after the template name; -h\/--help works anywhere\):/);
     assert.match(res.stdout, /--port=N/);
+    assert.match(res.stdout, /--port=0 lets the OS pick a free port/);
   }
   rmSync(dirname(cwd), { recursive: true, force: true });
 });

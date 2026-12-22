@@ -457,10 +457,11 @@ Opens a browser at `http://localhost:3700/?t=<token>` — the token is random pe
 - **Live preview** — see expanded output update as you type
 - **CLI command** — copy the generated command with one click
 
-Use `--port=N` if 3700 is taken:
+Use `--port=N` if 3700 is taken, or `--port=0` to let the OS pick a free port:
 
 ```bash
 promptargs ui --port=4000
+promptargs ui --port=0
 ```
 
 ---
