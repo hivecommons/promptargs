@@ -43,7 +43,7 @@ Flags (place after the template name; -h/--help works anywhere):
   --status            Print status line only (for IDE integration)
   -h, --help          Show this help
   --var value         Same as --var=value (switches above take no value)
-  --port=N            Port for "promptargs ui" (default 3700)
+  --port=N            Port for "promptargs ui" (default 3700; --port=0 lets the OS pick a free port)
 
 Array values:
   --file=a.go,b.go    Comma-separated → one run per value
