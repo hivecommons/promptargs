@@ -241,6 +241,22 @@ test('the slash-command skill files agree with SKILL.md on the always-on switch'
         assert.strictEqual(fm.name, 'promptargs', `${f}: frontmatter name should be promptargs`);
     }
 });
+test('the slash-command skill files document the SKILL.md pitfalls', () => {
+    // The copies are hand-maintained and once omitted the two failure modes
+    // an agent must recognize mid-run: an unfilled blank under
+    // --no-interactive exits 1 instead of hanging, and an unescaped comma
+    // silently fans one value out into multiple runs (#509). Pin both lines
+    // in every copy so the omission cannot come back.
+    const readme = readFileSync(README, 'utf-8');
+    const files = [...readme.matchAll(/https:\/\/raw\.githubusercontent\.com\/hivecommons\/promptargs\/main\/(\S+)/g)]
+        .map((m) => join(ROOT, m[1]));
+    for (const f of [SKILL_FILE, ...files]) {
+        const content = readFileSync(f, 'utf-8');
+        assert.ok(content.includes('Missing value for {{name}}'), `${f} should document that an unfilled blank exits 1 with Missing value for {{name}}`);
+        assert.ok(content.includes('`\\,`'), `${f} should document \\, comma escaping`);
+        assert.ok(content.includes('`\\\\,`'), `${f} should document \\\\, trailing-backslash escaping`);
+    }
+});
 test('README.md and SKILL.md list exactly the reserved subcommand names', () => {
     // Both docs enumerate the template names the CLI reserves for its
     // subcommands; a subcommand added to SUBCOMMANDS must be documented there.
