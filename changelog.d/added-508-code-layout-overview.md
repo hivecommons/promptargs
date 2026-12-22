@@ -1,0 +1,1 @@
+Added a "Code layout" section to CONTRIBUTING.md mapping every `src/` module to its responsibility, sketching the template run flow, and explaining the committed `dist/` mirror and the drift tests that pin documented claims. (#508)
