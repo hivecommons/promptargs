@@ -14,7 +14,7 @@ A green `Auto Release` run only means the GitHub release was created and the pub
 
 After publishing, `release.yml` checks the exact tagged version on the public npm registry up to 12 times, waiting 30 seconds between attempts (about 6 minutes), because npm can report the package as "being processed" for a few minutes after a successful publish. A successful run confirms that version is available.
 
-A failure in step 3 can leave a GitHub release without a matching npm version. When a `release.yml` run fails, its `report-failure` job opens (or comments on) a `Release publish failed: <tag>` issue pointing at the failed run — the dispatched run is owned by `github-actions[bot]`, so GitHub itself notifies no one and that issue is the signal. If only the post-publish verification failed, check the registry before retrying: publication may have succeeded, and npm versions cannot be republished.
+A failure in step 3 can leave a GitHub release without a matching npm version. When a `release.yml` run fails, its `report-failure` job opens (or comments on) a `Release publish failed: <tag>` issue pointing at the failed run — the dispatched run is owned by `github-actions[bot]`, so GitHub itself notifies no one and that issue is the signal. When a later `Release` run for the same tag succeeds, the same job closes the issue automatically; if the fix shipped as a new patch version instead, the broken tag is never republished, so close the issue by hand. If only the post-publish verification failed, check the registry before retrying: publication may have succeeded, and npm versions cannot be republished.
 
 ## Verify a release
 
@@ -46,7 +46,7 @@ The `npm dist-tag` and `npm deprecate` commands below run against the live npm r
 
 ## Failed publish (release exists, npm version missing)
 
-A failed run leaves a `Release publish failed: <tag>` issue (opened by the `report-failure` job in `release.yml`); start from that issue's link to the failed run.
+A failed run leaves a `Release publish failed: <tag>` issue (opened by the `report-failure` job in `release.yml`); start from that issue's link to the failed run. The job matches that issue by exact title, and it closes the issue automatically when a later `Release` run for the same tag succeeds. A fix that ships as a new patch version instead never re-runs the broken tag, so close the issue by hand once the replacement version is live.
 
 If no `Release` run exists (including the original `v0.7.0` release), or the dispatch failed after creating the release, check that the version is absent from npm, then dispatch the publish workflow after the workflow fix has merged:
 

@@ -1,0 +1,1 @@
+The `Release publish failed: <tag>` issue opened by `release.yml` now closes itself when a later `Release` run for the same tag succeeds (close it by hand when the fix shipped as a new patch version instead), and is matched by exact title so a lookalike issue is never commented on or closed (#520)

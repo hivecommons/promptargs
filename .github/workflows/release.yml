@@ -102,9 +102,12 @@ jobs:
           echo "::error::npm does not serve $package@$want after publish"
           exit 1
 
+  # Runs on every outcome, not only failure: a successful run for a tag that
+  # already has an open tracking issue closes it, so the issue tracks the tag
+  # until a Release run for it succeeds.
   report-failure:
     needs: publish
-    if: ${{ always() && needs.publish.result != 'success' }}
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -112,16 +115,24 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name }}
+      RESULT: ${{ needs.publish.result }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
-      - name: Open or update the failed-publish issue
+      - name: Open, update, or close the failed-publish issue
         run: |
           set -euo pipefail
           title="Release publish failed: $RELEASE_TAG"
           body="release.yml did not succeed for $RELEASE_TAG: $RUN_URL. The version may or may not be on npm: check before retrying, then follow runbooks/release-rollback.md."
-          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')"
-          if [ -n "$existing" ]; then
-            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"
-          else
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+          # gh's --search ranks by relevance and can surface lookalike titles;
+          # keep only an exact title match so a different issue is never updated.
+          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number,title \
+            | jq -r --arg title "$title" '[.[] | select(.title == $title)][0].number // ""')"
+          if [ "$RESULT" != success ]; then
+            if [ -n "$existing" ]; then
+              gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"
+            else
+              gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body This issue closes automatically when a later Release run for $RELEASE_TAG succeeds; if the fix shipped as a new patch version instead, close it by hand."
+            fi
+          elif [ -n "$existing" ]; then
+            gh issue close "$existing" --repo "$GITHUB_REPOSITORY" --comment "Release run for $RELEASE_TAG succeeded: $RUN_URL"
           fi
