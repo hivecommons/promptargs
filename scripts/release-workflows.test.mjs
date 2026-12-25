@@ -392,8 +392,8 @@ test('release: publish job is wired for Trusted Publishing, not an npm token', (
 
 // A `gh` that records every invocation and answers `issue list` with the
 // given text — what the real `gh` prints after applying the step's
-// `--jq '.[0].number // empty'` (an open failed-publish issue number, or
-// nothing when none is open).
+// `--jq '[.[] | select(.title == env.title)][0].number // empty'` (the open
+// failed-publish issue's number, or nothing when none is open).
 function installIssueGhMock(dir, listResult = '') {
   writeFileSync(join(dir, 'bin', 'gh'), `#!/bin/bash
 printf '%s\\n' "$*" >> "$MOCK_DIR/calls"
@@ -404,15 +404,18 @@ exit 0
 `, { mode: 0o755 });
 }
 
-const failureIssueScript = stepScript('release.yml', 'Open or update the failed-publish issue');
+const failureIssueScript = stepScript('release.yml', 'Open, update, or close the failed-publish issue');
 
-function failureIssueEnv(dir) {
+function failureIssueEnv(dir, publishResult = 'failure') {
   return sandboxEnv(dir, {
     RELEASE_TAG: 'v1.2.3',
     RUN_URL: `https://github.com/${REPO}/actions/runs/39297110354`,
     GITHUB_REPOSITORY: REPO,
+    PUBLISH_RESULT: publishResult,
   });
 }
+
+const issueListCall = /^issue list --repo hivecommons\/promptargs --state open --search in:title "Release publish failed: v1\.2\.3" --json number,title --jq \[\.\[\] \| select\(\.title == env\.title\)\]\[0\]\.number \/\/ empty$/;
 
 test('release: a failed publish opens a new issue when no failed-publish issue is open', () => {
   withSandbox((dir) => {
@@ -421,7 +424,7 @@ test('release: a failed publish opens a new issue when no failed-publish issue i
     assert.equal(result.status, 0, result.stderr);
     const seen = calls(dir);
     assert.equal(seen.length, 2, `unexpected gh calls: ${seen}`);
-    assert.match(seen[0], /^issue list --repo hivecommons\/promptargs --state open --search in:title "Release publish failed: v1\.2\.3" --json number --jq \.\[0\]\.number \/\/ empty$/);
+    assert.match(seen[0], issueListCall);
     assert.match(seen[1], /^issue create --repo hivecommons\/promptargs --title Release publish failed: v1\.2\.3 --body release\.yml did not succeed for v1\.2\.3: https:\/\/github\.com\/hivecommons\/promptargs\/actions\/runs\/39297110354\. The version may or may not be on npm: check before retrying, then follow runbooks\/release-rollback\.md\.$/);
   });
 });
@@ -433,17 +436,54 @@ test('release: a failed publish comments on the open failed-publish issue instea
     assert.equal(result.status, 0, result.stderr);
     const seen = calls(dir);
     assert.equal(seen.length, 2, `unexpected gh calls: ${seen}`);
+    assert.match(seen[0], issueListCall);
     assert.match(seen[1], /^issue comment 42 --repo hivecommons\/promptargs --body release\.yml did not succeed for v1\.2\.3: /);
   });
 });
 
-test('release: report-failure runs after publish whenever publish did not succeed', () => {
+test('release: a cancelled publish (including a job timeout) comments on the open failed-publish issue', () => {
+  withSandbox((dir) => {
+    installIssueGhMock(dir, '42');
+    const result = runStep(failureIssueScript, { cwd: dir, env: failureIssueEnv(dir, 'cancelled') });
+    assert.equal(result.status, 0, result.stderr);
+    const seen = calls(dir);
+    assert.equal(seen.length, 2, `unexpected gh calls: ${seen}`);
+    assert.match(seen[1], /^issue comment 42 --repo hivecommons\/promptargs --body release\.yml did not succeed for v1\.2\.3: /);
+  });
+});
+
+test('release: a successful publish closes the failed-publish issue an earlier failed run left open', () => {
+  withSandbox((dir) => {
+    installIssueGhMock(dir, '42');
+    const result = runStep(failureIssueScript, { cwd: dir, env: failureIssueEnv(dir, 'success') });
+    assert.equal(result.status, 0, result.stderr);
+    const seen = calls(dir);
+    assert.equal(seen.length, 2, `unexpected gh calls: ${seen}`);
+    assert.match(seen[0], issueListCall);
+    assert.match(seen[1], /^issue close 42 --repo hivecommons\/promptargs --comment Release run succeeded: https:\/\/github\.com\/hivecommons\/promptargs\/actions\/runs\/39297110354$/);
+  });
+});
+
+test('release: a successful publish with no open failed-publish issue does nothing', () => {
+  withSandbox((dir) => {
+    installIssueGhMock(dir);
+    const result = runStep(failureIssueScript, { cwd: dir, env: failureIssueEnv(dir, 'success') });
+    assert.equal(result.status, 0, result.stderr);
+    const seen = calls(dir);
+    assert.equal(seen.length, 1, `unexpected gh calls: ${seen}`);
+    assert.match(seen[0], issueListCall);
+  });
+});
+
+test('release: report-failure runs after publish on every outcome', () => {
   const workflow = readWorkflow('release.yml');
   const job = workflow.split('\n  report-failure:\n')[1];
   assert.ok(job, 'release.yml has no report-failure job');
   assert.match(job, /^    needs: publish$/m);
-  assert.match(job, /^    if: \$\{\{ always\(\) && needs\.publish\.result != 'success' \}\}$/m);
+  assert.match(job, /^    if: \$\{\{ always\(\) \}\}$/m);
   assert.match(job, /^      issues: write$/m);
+  // The close-on-success path must see the publish job's outcome.
+  assert.match(job, /^      PUBLISH_RESULT: \$\{\{ needs\.publish\.result \}\}$/m);
   // The notification job must not inherit the publish job's OIDC powers.
   assert.doesNotMatch(job, /id-token: write/);
 });
@@ -452,5 +492,6 @@ test('release: the rollback runbook documents the failed-publish issue', () => {
   const runbook = readFileSync(new URL('runbooks/release-rollback.md', root), 'utf8');
   assert.match(runbook, /`Release publish failed: <tag>`/, 'rollback runbook no longer names the failed-publish issue title');
   assert.match(runbook, /`report-failure`/, 'rollback runbook no longer names the report-failure job');
+  assert.match(runbook, /closes itself when a later `Release` run for the same tag succeeds/, 'rollback runbook no longer documents the auto-close');
 });
 

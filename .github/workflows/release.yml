@@ -104,7 +104,9 @@ jobs:
 
   report-failure:
     needs: publish
-    if: ${{ always() && needs.publish.result != 'success' }}
+    # Runs on every outcome, not only failure: a success closes the tracking
+    # issue an earlier failed run for the same tag left open.
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -113,15 +115,23 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      PUBLISH_RESULT: ${{ needs.publish.result }}
     steps:
-      - name: Open or update the failed-publish issue
+      - name: Open, update, or close the failed-publish issue
         run: |
           set -euo pipefail
-          title="Release publish failed: $RELEASE_TAG"
-          body="release.yml did not succeed for $RELEASE_TAG: $RUN_URL. The version may or may not be on npm: check before retrying, then follow runbooks/release-rollback.md."
-          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')"
-          if [ -n "$existing" ]; then
-            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"
-          else
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+          export title="Release publish failed: $RELEASE_TAG"
+          # The search narrows the list; the exact-title select picks the
+          # tracking issue itself, ignoring look-alike titles the search
+          # also returns.
+          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number,title --jq '[.[] | select(.title == env.title)][0].number // empty')"
+          if [ "$PUBLISH_RESULT" != success ]; then
+            body="release.yml did not succeed for $RELEASE_TAG: $RUN_URL. The version may or may not be on npm: check before retrying, then follow runbooks/release-rollback.md."
+            if [ -n "$existing" ]; then
+              gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"
+            else
+              gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+            fi
+          elif [ -n "$existing" ]; then
+            gh issue close "$existing" --repo "$GITHUB_REPOSITORY" --comment "Release run succeeded: $RUN_URL"
           fi
