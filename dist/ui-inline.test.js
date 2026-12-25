@@ -47,7 +47,7 @@ const uiEsc = instantiate('esc');
 const uiEscHtml = instantiate('escHtml');
 test('ui.html imports the canonical grammar/iteration modules instead of reimplementing them', () => {
     assert.match(uiHtml, /import \{ parseVars, expand as \w+, VAR_PATTERN \} from '\.\/parser\.js';/);
-    assert.match(uiHtml, /import \{ cartesian as \w+, zip as \w+, splitUnescaped \} from '\.\/iterate\.js';/);
+    assert.match(uiHtml, /import \{ cartesian as \w+, zip as \w+, splitUnescaped, mayFanOut \} from '\.\/iterate\.js';/);
     assert.match(uiHtml, /import \{ assertNoReservedVars, isInlineTemplate \} from '\.\/flags\.js';/);
     // The functions that used to hand-duplicate parser/resolver logic must be
     // gone — their behavior now comes solely from the imported modules.
