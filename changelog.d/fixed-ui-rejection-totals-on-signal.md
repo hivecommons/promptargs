@@ -1,0 +1,1 @@
+- `promptargs ui` now reports its rejected-request totals when stopped with Ctrl+C or SIGTERM. (#527)
