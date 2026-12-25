@@ -101,3 +101,27 @@ jobs:
           done
           echo "::error::npm does not serve $package@$want after publish"
           exit 1
+
+  report-failure:
+    needs: publish
+    if: ${{ always() && needs.publish.result != 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open or update the failed-publish issue
+        run: |
+          set -euo pipefail
+          title="Release publish failed: $RELEASE_TAG"
+          body="release.yml did not succeed for $RELEASE_TAG: $RUN_URL. The version may or may not be on npm: check before retrying, then follow runbooks/release-rollback.md."
+          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+          fi
