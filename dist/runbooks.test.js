@@ -162,6 +162,37 @@ test('rollback runbook dispatches release.yml with exactly its declared, require
         }
     }
 });
+test('rollback runbook says a green Auto Release run only dispatched the publish', () => {
+    const auto = readFileSync(join(WORKFLOWS, 'auto-release.yml'), 'utf-8');
+    assert.ok(auto.includes('gh workflow run release.yml'), 'auto-release.yml no longer dispatches release.yml; the runbook claim would be stale');
+    assert.match(rollback, /A green `Auto Release` run only means[^\n]*dispatched/, 'rollback runbook no longer says a green Auto Release run only means the publish was dispatched');
+    assert.ok(rollback.includes('`Release` run'), 'rollback runbook no longer points at the `Release` run for the actual npm publish');
+});
+test('rollback runbook says the dist-tag and deprecate commands need a package owner login', () => {
+    const releaseYml = readFileSync(join(WORKFLOWS, 'release.yml'), 'utf-8');
+    assert.ok(releaseYml.includes('no NPM_TOKEN secret'), 'release.yml stopped documenting that it holds no NPM_TOKEN; the runbook claim would be stale');
+    const section = /## Roll back a bad release([\s\S]*?)\n## Failed publish/.exec(rollback);
+    assert.ok(section, 'rollback runbook lost its "Roll back a bad release" section');
+    const steps = section[1];
+    for (const cmd of ['npm dist-tag', 'npm deprecate']) {
+        assert.ok(steps.includes(cmd), `rollback steps no longer run ${cmd}`);
+    }
+    assert.ok(steps.includes('npm login'), 'rollback steps do not say the npm commands need an owner `npm login`');
+    assert.ok(steps.includes('Trusted Publishing'), 'rollback steps do not say the workflow publishes through Trusted Publishing and holds no npm token');
+});
+test('rollback runbook warns the failed-publish dispatch cannot backfill an older version', () => {
+    const releaseYml = readFileSync(join(WORKFLOWS, 'release.yml'), 'utf-8');
+    const publish = /run: npm publish[^\n]*/.exec(releaseYml);
+    assert.ok(publish, 'release.yml lost its npm publish step');
+    assert.ok(!publish[0].includes('--tag'), 'release.yml now publishes with an explicit --tag; the runbook backfill warning is stale');
+    const floor = /need >= ([0-9.]+)/.exec(releaseYml);
+    assert.ok(floor, 'release.yml lost its npm version floor for Trusted Publishing');
+    const section = rollback.split('## Failed publish')[1];
+    assert.ok(section, 'rollback runbook lost its "Failed publish" section');
+    assert.ok(section.includes(floor[1]), `the failed-publish section does not cite the npm floor (${floor[1]}) the workflow requires`);
+    assert.ok(section.includes('Cannot implicitly apply the "latest" tag'), 'failed-publish section no longer names the npm error that blocks an older-version publish');
+    assert.ok(section.includes('--tag'), 'failed-publish section no longer says backfilling needs an explicit --tag');
+});
 test('ui runbook names only events ui.ts emits, with error classes log.ts defines, and CONTRIBUTING links it', () => {
     const runbook = readFileSync(join(RUNBOOKS, 'ui-wont-start.md'), 'utf-8');
     const uiSource = readFileSync(join(ROOT, 'src', 'ui.ts'), 'utf-8');
