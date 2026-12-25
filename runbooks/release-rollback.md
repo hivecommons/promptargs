@@ -10,6 +10,8 @@ How a release of `@hivecommons/promptargs` ships, and how to back out a bad one.
 
 Human-published GitHub releases also trigger the same `release.yml` publish path. Releases created with `GITHUB_TOKEN` do not trigger release-event workflows, so the automatic path needs the explicit dispatch and `actions: write` permission.
 
+A green `Auto Release` run only means the GitHub release was created and the publish was dispatched. The npm publish happens in the `Release` run it starts, so check that run (or `npm view @hivecommons/promptargs version`) before calling the release live — see [Verify a release](#verify-a-release).
+
 After publishing, `release.yml` checks the exact tagged version on the public npm registry up to 12 times, waiting 30 seconds between attempts (about 6 minutes), because npm can report the package as "being processed" for a few minutes after a successful publish. A successful run confirms that version is available.
 
 A failure in step 3 can leave a GitHub release without a matching npm version. When a `release.yml` run fails, its `report-failure` job opens (or comments on) a `Release publish failed: <tag>` issue pointing at the failed run — the dispatched run is owned by `github-actions[bot]`, so GitHub itself notifies no one and that issue is the signal. If only the post-publish verification failed, check the registry before retrying: publication may have succeeded, and npm versions cannot be republished.
@@ -26,6 +28,8 @@ gh run list --workflow release.yml --repo hivecommons/promptargs --limit 3
 ## Roll back a bad release
 
 npm versions are immutable. Never try to republish the same version.
+
+The `npm dist-tag` and `npm deprecate` commands below run against the live npm registry under a package owner's own `npm login` on their machine. `release.yml` publishes through npm Trusted Publishing and holds no npm token, so there is no workflow that can run them for you; a responder who is not a package owner needs one who is to run them.
 
 1. **Stop new installs of the bad version.** Point `latest` at the last good version:
    ```bash
@@ -52,6 +56,8 @@ GH_TOKEN="$GH_TOKEN" gh workflow run release.yml --repo hivecommons/promptargs -
 ```
 
 Replace `v0.7.0` with the missing release tag. Run the workflow from `main` so it uses the updated workflow even for older tags; it checks out `refs/tags/<tag>` and validates that tag against the checked-out package version before publishing. Do not move or recreate the existing tag. The auto-release workflow skips existing releases, so it will not retry this publication automatically.
+
+This dispatch can only publish a version higher than everything already on npm. `release.yml` runs `npm publish` with no `--tag`, and the npm it requires (>= 11.5.1) refuses to implicitly apply `latest` to a version lower than the highest non-deprecated, non-prerelease version on the registry, so the publish step fails with `Cannot implicitly apply the "latest" tag ...` once a higher version exists. Backfilling an older missing version needs a package owner to publish it locally from the tagged checkout with an explicit non-`latest` `--tag`, then manage dist-tags as in the rollback steps above.
 
 1. Open the failed `Release` run and read the failing step (dist drift, tests, tag/version mismatch, npm auth, or a misconfigured npm Trusted Publisher).
 2. If the cause was in the repository, fix it on `main` and bump the patch version. The tag already points at the broken commit.
