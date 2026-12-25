@@ -1,11 +1,14 @@
-import { assertNoReservedVars, isInlineTemplate } from './flags.js';
+import { assertNoReservedVars, isInlineTemplate, parseFlags } from './flags.js';
 import test from 'node:test';
 import assert from 'node:assert';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expand, parseVars, VAR_PATTERN } from './parser.js';
-import { cartesian, splitUnescaped, zip } from './iterate.js';
+import { cartesian, mayFanOut, splitUnescaped, zip } from './iterate.js';
+import { resolve } from './resolver.js';
 import { compileInlineScript } from './ui-harness.js';
 /**
  * Behavior tests for ui.html's builder logic: `update()` (preview rendering
@@ -67,9 +70,9 @@ function makeHarness(mode = 'zip') {
     const factory = compileInlineScript('ui-update', [
         'tmpl', 'varBody', 'previewBody', 'previewCount', 'cliText', 'mode',
         'sharedCartesian', 'sharedZip', 'sharedExpand', 'VAR_PATTERN', 'assertNoReservedVars', 'parseVars',
-        'isInlineTemplate', 'splitUnescaped',
+        'isInlineTemplate', 'splitUnescaped', 'mayFanOut',
     ], `${src}\nreturn update;`);
-    const update = factory(tmpl, varBody, previewBody, previewCount, cliText, mode, cartesian, zip, expand, VAR_PATTERN, assertNoReservedVars, parseVars, isInlineTemplate, splitUnescaped);
+    const update = factory(tmpl, varBody, previewBody, previewCount, cliText, mode, cartesian, zip, expand, VAR_PATTERN, assertNoReservedVars, parseVars, isInlineTemplate, splitUnescaped, mayFanOut);
     return {
         update,
         tmpl,
@@ -302,6 +305,76 @@ test('update ignores rows without a name', () => {
     assert.deepEqual(expandedTexts(h), ['Hello World']);
     assert.equal(h.cli(), 'promptargs "Hello {{name}}" --name=World');
 });
+// --- Builder/CLI parity ------------------------------------------------------
+//
+// The builder predicts what the CLI will do with the command it emits. These
+// tests hand that command to a real shell, then to the CLI's own parseFlags()
+// and resolve(), and compare the runs. `expands` is what the CLI reads from
+// the fixture directory, written out by hand so the expectation does not come
+// from the code under test.
+const PARITY_CELLS = [
+    { source: 'manual', values: 'security', expands: ['security'] },
+    { source: 'manual', values: 'security,perf', expands: ['security', 'perf'] },
+    { source: 'manual', values: 'a\\,b', expands: ['a,b'] },
+    { source: 'manual', values: 'src/*.go', expands: ['src/a.go', 'src/b.go', 'src/c.go'] },
+    { source: 'manual', values: 'src/?.go', expands: ['src/a.go', 'src/b.go', 'src/c.go'] },
+    { source: 'manual', values: 'main.go,src/*.go', expands: ['main.go', 'src/a.go', 'src/b.go', 'src/c.go'] },
+    { source: 'manual', values: '@list.txt', expands: ['one', 'two'] },
+    { source: 'glob', values: 'src/*.go', expands: ['src/a.go', 'src/b.go', 'src/c.go'] },
+    { source: 'glob', values: 'src/a.go', expands: ['src/a.go'] },
+    { source: 'file', values: 'list.txt', expands: ['one', 'two'] },
+];
+const PARITY_TEMPLATE = 'Review {{left}} for {{right}}';
+/** Runs the copied command's arguments through the CLI's parser and resolver, in `cwd`. */
+async function cliRuns(command, cwd) {
+    const text = command.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+    const r = spawnSync('sh', ['-c', `printf '%s\\n' ${text.replace(/^promptargs /, '')}`], { cwd, encoding: 'utf-8', timeout: 5_000 });
+    assert.equal(r.status, 0, r.stderr);
+    const [template, ...args] = r.stdout.replace(/\n$/, '').split('\n');
+    const flags = parseFlags(args);
+    const previous = process.cwd();
+    process.chdir(cwd);
+    try {
+        const { iterations } = await resolve(parseVars(template), flags, false, 'cross' in flags);
+        return iterations.map(values => expand(template, values));
+    }
+    finally {
+        process.chdir(previous);
+    }
+}
+for (const mode of ['zip', 'cross']) {
+    for (const left of PARITY_CELLS) {
+        test(`${mode}: the copied command runs what the builder promises for a ${left.source} row "${left.values}"`, async (t) => {
+            const root = mkdtempSync(join(tmpdir(), 'pa-parity-'));
+            t.after(() => rmSync(root, { recursive: true, force: true }));
+            const empty = join(root, 'empty');
+            const full = join(root, 'full');
+            mkdirSync(empty);
+            mkdirSync(join(full, 'src'), { recursive: true });
+            for (const f of ['a.go', 'b.go', 'c.go'])
+                writeFileSync(join(full, 'src', f), '');
+            writeFileSync(join(full, 'list.txt'), 'one\ntwo\n');
+            for (const right of PARITY_CELLS) {
+                const h = makeHarness(mode);
+                h.tmpl.value = PARITY_TEMPLATE;
+                h.rows.push({ name: 'left', ...left }, { name: 'right', ...right });
+                h.update();
+                const label = `right row: ${right.source} "${right.values}", command: ${h.cli()}`;
+                // Globs and files expand: the selected mode must decide how they combine.
+                const combos = (mode === 'cross' ? cartesian : zip)([left.expands, right.expands]);
+                assert.deepEqual(await cliRuns(h.cli(), full), combos.map(([l, r]) => `Review ${l} for ${r}`), label);
+                // Nothing to expand: the CLI keeps globs and @file values literal, as
+                // the preview shows them, so the two must agree run for run. An @file
+                // row's preview omits the @, so only its number of runs is compared.
+                const literal = await cliRuns(h.cli(), empty);
+                assert.equal(h.previewCount.textContent, literal.length === 1 ? '1 result' : `${literal.length} results`, label);
+                if (left.source !== 'file' && right.source !== 'file') {
+                    assert.deepEqual(expandedTexts(h), literal, label);
+                }
+            }
+        });
+    }
+}
 function extractPresets() {
     const start = uiHtml.indexOf('const PRESETS = [');
     assert.notEqual(start, -1, 'PRESETS not found in ui.html');

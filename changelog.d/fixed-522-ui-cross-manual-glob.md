@@ -1,0 +1,1 @@
+Fixed the builder UI dropping `--cross` from the generated command in cross mode when a glob or `@file` value was typed into a row left on the default `manual` source: the CLI expands those values whatever the row says, so it zipped them instead of running every combination (#522)

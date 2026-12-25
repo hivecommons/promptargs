@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expand, parseVars, VAR_PATTERN } from './parser.js';
-import { cartesian, splitUnescaped, zip } from './iterate.js';
+import { cartesian, mayFanOut, splitUnescaped, zip } from './iterate.js';
 import { compileInlineScript } from './ui-harness.js';
 
 /**
@@ -255,7 +255,7 @@ function makeHarness(debounceMs = 1): Harness {
     'document', 'tmpl', 'varBody', 'presetGrid', 'modeDesc',
     'previewBody', 'previewCount', 'cliText', 'PRESETS', 'DEBOUNCE_MS',
     'parseVars', 'sharedCartesian', 'sharedZip', 'sharedExpand', 'VAR_PATTERN', 'assertNoReservedVars',
-    'isInlineTemplate', 'splitUnescaped',
+    'isInlineTemplate', 'splitUnescaped', 'mayFanOut',
   ], `let mode = 'zip';
      let debounceTimer = null;
      ${src}
@@ -268,7 +268,7 @@ function makeHarness(debounceMs = 1): Harness {
     document, tmpl, varBody, presetGrid, modeDesc,
     previewBody, previewCount, cliText, presets, debounceMs,
     parseVars, cartesian, zip, expand, VAR_PATTERN, assertNoReservedVars,
-    isInlineTemplate, splitUnescaped,
+    isInlineTemplate, splitUnescaped, mayFanOut,
   );
 
   return {

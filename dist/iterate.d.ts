@@ -8,3 +8,5 @@ export declare function cartesian<T>(arrays: T[][]): T[][];
 export declare function zip<T>(arrays: T[][]): T[][];
 export declare const BACKSLASHES_BEFORE_COMMA: RegExp;
 export declare function splitUnescaped(raw: string): string[];
+export declare function hasGlobChars(piece: string): boolean;
+export declare function mayFanOut(raw: string): boolean;

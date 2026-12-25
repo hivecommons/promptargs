@@ -7,11 +7,11 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { autodetect } from './autodetect.js';
 import { UsageError } from './flags.js';
-import { BACKSLASHES_BEFORE_COMMA, cartesian, splitUnescaped, zip } from './iterate.js';
+import { BACKSLASHES_BEFORE_COMMA, cartesian, hasGlobChars, splitUnescaped, zip } from './iterate.js';
 function expandPiece(piece) {
     // Glob pattern — expanded in-process (never via a shell) to avoid
     // command injection through crafted values.
-    if (piece.includes('*') || piece.includes('?')) {
+    if (hasGlobChars(piece)) {
         const files = expandGlob(piece);
         if (files.length > 0)
             return files;
