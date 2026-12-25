@@ -542,6 +542,29 @@ test('startUI exits 1 with a reinstall hint when ui.html is missing', () => {
         rmSync(dir, { recursive: true, force: true });
     }
 });
+for (const signal of ['SIGINT', 'SIGTERM']) {
+    test(`${signal} reports the rejection total and still ends the process by signal`, { skip: process.platform === 'win32' && 'POSIX signal semantics' }, () => {
+        const script = `
+      import(${JSON.stringify(pathToFileURL(join(__dirname, 'ui.js')).href)})
+        .then(m => {
+          const server = m.startUI(0, { openBrowser: false });
+          server.once('listening', async () => {
+            const url = 'http://127.0.0.1:' + server.address().port + '/';
+            await (await fetch(url)).text();
+            await (await fetch(url)).text();
+            process.kill(process.pid, ${JSON.stringify(signal)});
+          });
+        });
+    `;
+        const res = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+            encoding: 'utf-8',
+            timeout: 15000,
+            env: { ...process.env, PROMPTARGS_LOG: 'json' },
+        });
+        assert.strictEqual(res.signal, signal, res.stderr);
+        assert.match(res.stderr, /\{"event":"ui_token_rejected_total","count":2\}/);
+    });
+}
 test('startUI schedules a browser open by default', () => {
     // openBrowser defaults to true; run in a child with an empty PATH so the
     // platform open command is a harmless shell failure, never a real browser.

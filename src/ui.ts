@@ -265,13 +265,30 @@ export function startUI(port = DEFAULT_PORT, options: StartUIOptions = {}): Serv
     }
   });
 
-  server.on('close', () => {
+  const reportRejectedTotals = () => {
     if (rejectedHosts > 1) {
       diag('ui_host_rejected_total', { count: rejectedHosts }, `promptargs: rejected ${rejectedHosts} requests with unexpected Host headers in total`);
     }
     if (rejectedTokens > 1) {
       diag('ui_token_rejected_total', { count: rejectedTokens }, `promptargs: rejected ${rejectedTokens} requests without the access token in total`);
     }
+  };
+
+  // Ctrl+C is how the UI is normally stopped, and a signal ends the process
+  // without a 'close' event. Report, then re-raise so the exit status is
+  // unchanged; with another listener installed, shutdown is that caller's.
+  const onSignal = (signal: NodeJS.Signals) => {
+    if (process.listenerCount(signal) > 0) return;
+    reportRejectedTotals();
+    process.kill(process.pid, signal);
+  };
+  process.once('SIGINT', onSignal);
+  process.once('SIGTERM', onSignal);
+
+  server.on('close', () => {
+    process.off('SIGINT', onSignal);
+    process.off('SIGTERM', onSignal);
+    reportRejectedTotals();
   });
 
   server.on('error', (err: NodeJS.ErrnoException) => {
