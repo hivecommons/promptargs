@@ -51,4 +51,15 @@ export function splitUnescaped(raw) {
     pieces.push(piece + raw.slice(last));
     return pieces.map(s => s.trim()).filter(Boolean);
 }
+export function hasGlobChars(piece) {
+    return piece.includes('*') || piece.includes('?');
+}
+// Whether the CLI could expand this flag value into several runs. It decides
+// from the text alone, because the browser builder can read neither files nor
+// directories: a glob or @file value counts even if it turns out to match one
+// thing or nothing. Where the value was typed does not matter — the resolver
+// only ever sees the string.
+export function mayFanOut(raw) {
+    return raw.startsWith('@') || hasGlobChars(raw) || splitUnescaped(raw).length > 1;
+}
 //# sourceMappingURL=iterate.js.map

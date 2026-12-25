@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { VAR_PATTERN, expand, parseVars } from './parser.js';
-import { cartesian, splitUnescaped, zip } from './iterate.js';
+import { cartesian, mayFanOut, splitUnescaped, zip } from './iterate.js';
 import { compileInlineScript } from './ui-harness.js';
 /**
  * Regression tests for the shell safety of the command `update()` in
@@ -47,9 +47,9 @@ function commandFor(template, rows) {
     const factory = compileInlineScript('ui-update', [
         'tmpl', 'varBody', 'previewBody', 'previewCount', 'cliText', 'mode',
         'sharedCartesian', 'sharedZip', 'sharedExpand', 'VAR_PATTERN', 'assertNoReservedVars', 'parseVars',
-        'isInlineTemplate', 'splitUnescaped',
+        'isInlineTemplate', 'splitUnescaped', 'mayFanOut',
     ], `${src}\nreturn update;`);
-    const update = factory({ value: template }, varBody, node(), node(), cliText, 'zip', cartesian, zip, expand, VAR_PATTERN, assertNoReservedVars, parseVars, isInlineTemplate, splitUnescaped);
+    const update = factory({ value: template }, varBody, node(), node(), cliText, 'zip', cartesian, zip, expand, VAR_PATTERN, assertNoReservedVars, parseVars, isInlineTemplate, splitUnescaped, mayFanOut);
     update();
     return cliText.innerHTML
         .replace(/^<span class="dollar">\$<\/span>/, '')

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expand, parseVars, VAR_PATTERN } from './parser.js';
-import { cartesian, splitUnescaped, zip } from './iterate.js';
+import { cartesian, mayFanOut, splitUnescaped, zip } from './iterate.js';
 import { compileInlineScript } from './ui-harness.js';
 
 /**
@@ -269,9 +269,9 @@ function loadPage(env?: EnvPayload): Page {
   const run = compileInlineScript<void>('ui-bootstrap', [
     'document', 'window', 'navigator',
     'parseVars', 'sharedExpand', 'VAR_PATTERN', 'sharedCartesian', 'sharedZip', 'assertNoReservedVars',
-    'isInlineTemplate', 'splitUnescaped',
+    'isInlineTemplate', 'splitUnescaped', 'mayFanOut',
   ], iifeBody);
-  run(document, window, navigator, parseVars, expand, VAR_PATTERN, cartesian, zip, assertNoReservedVars, isInlineTemplate, splitUnescaped);
+  run(document, window, navigator, parseVars, expand, VAR_PATTERN, cartesian, zip, assertNoReservedVars, isInlineTemplate, splitUnescaped, mayFanOut);
 
   return {
     tmpl, varBody, addBtn, presetGrid, previewBody, previewCount, cliText, copyBtn, modeDesc, modeButtons,
