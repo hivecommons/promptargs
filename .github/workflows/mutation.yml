@@ -73,7 +73,10 @@ jobs:
         if: github.event_name != 'pull_request'
         timeout-minutes: 330
         continue-on-error: true
-        run: npx stryker run --incrementalFile "$INCREMENTAL_FILE"
+        # --force: the command test runner cannot see test-file changes, so
+        # without it the nightly replays old verdicts. The nightly seeds PR runs
+        # and must be a full measurement.
+        run: npx stryker run --incrementalFile "$INCREMENTAL_FILE" --force
 
       - name: Report missing nightly mutation report
         if: github.event_name != 'pull_request' && hashFiles('reports/mutation/**') == ''

@@ -1,0 +1,1 @@
+Nightly mutation reports measure the whole tree again instead of replaying the previous night's cached verdicts (Stryker `--force`), so weakened or deleted tests no longer stay reported as killed. (#514)
