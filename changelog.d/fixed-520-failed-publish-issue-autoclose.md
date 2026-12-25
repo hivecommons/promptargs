@@ -1,0 +1,1 @@
+The `Release publish failed: <tag>` issue a failed release run opens now closes itself when a later `Release` run for the same tag succeeds, and is matched by exact title so a look-alike issue is never commented on or closed (#520).

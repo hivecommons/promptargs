@@ -46,7 +46,7 @@ The `npm dist-tag` and `npm deprecate` commands below run against the live npm r
 
 ## Failed publish (release exists, npm version missing)
 
-A failed run leaves a `Release publish failed: <tag>` issue (opened by the `report-failure` job in `release.yml`); start from that issue's link to the failed run.
+A failed run leaves a `Release publish failed: <tag>` issue (opened by the `report-failure` job in `release.yml`); start from that issue's link to the failed run. The issue closes itself when a later `Release` run for the same tag succeeds; if the fix shipped as a new patch version instead, close it by hand.
 
 If no `Release` run exists (including the original `v0.7.0` release), or the dispatch failed after creating the release, check that the version is absent from npm, then dispatch the publish workflow after the workflow fix has merged:
 
