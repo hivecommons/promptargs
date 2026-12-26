@@ -1,0 +1,1 @@
+The nightly advisory mutation run now fails (instead of only logging a warning) when Stryker produces no report, so a run cut off at its timeout cannot finish green while the incremental seed pull-request runs restore silently goes stale. (#532)
