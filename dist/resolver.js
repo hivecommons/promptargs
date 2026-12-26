@@ -3,7 +3,7 @@
  * Handles array expansion (comma-separated, globs, @file).
  */
 import { createInterface } from 'node:readline';
-import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { autodetect } from './autodetect.js';
 import { UsageError } from './flags.js';
@@ -153,8 +153,13 @@ function expandGlob(pattern, skipped) {
         else if (!segment.includes('*') && !segment.includes('?')) {
             for (const base of bases) {
                 const p = base === '' ? segment : join(base, segment);
-                if (existsSync(p))
+                try {
+                    statSync(p);
                     next.push(p);
+                }
+                catch (err) {
+                    noteUnreadableDir(skipped, base === '' ? '.' : base, err);
+                }
             }
         }
         else {

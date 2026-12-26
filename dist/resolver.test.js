@@ -437,6 +437,31 @@ describe('resolve glob expansion', () => {
             chmodSync(join(dir, 'locked'), 0o755);
         }
     });
+    it('warns when a literal segment sits under an unreadable directory', async (t) => {
+        if (process.getuid?.() === 0)
+            return t.skip('root bypasses directory permissions');
+        const dir = join(tmp, 'unreadable-literal');
+        mkdirSync(join(dir, 'open', 'sub'), { recursive: true });
+        mkdirSync(join(dir, 'locked', 'sub'), { recursive: true });
+        writeFileSync(join(dir, 'open', 'sub', 'a.ts'), '');
+        writeFileSync(join(dir, 'locked', 'sub', 'b.ts'), '');
+        chmodSync(join(dir, 'locked'), 0o000);
+        const warn = t.mock.method(console, 'error', () => { });
+        try {
+            const wild = await resolve([v('pa_f')], { pa_f: join(dir, '*', 'sub', '*.ts') }, false);
+            assert.deepStrictEqual(wild.iterations.map(i => i.pa_f), [join(dir, 'open', 'sub', 'a.ts')]);
+            const value = join(dir, 'locked', 'sub', '*.ts');
+            const r = await resolve([v('pa_f')], { pa_f: value }, false);
+            assert.strictEqual(r.values.pa_f, value);
+            assert.strictEqual(warn.mock.callCount(), 2);
+            for (const call of warn.mock.calls) {
+                assert.match(String(call.arguments[0]), /skipped 1 unreadable directory \(EACCES\)/);
+            }
+        }
+        finally {
+            chmodSync(join(dir, 'locked'), 0o755);
+        }
+    });
 });
 describe('resolve interactive prompting', () => {
     // resolve()'s ask() reads from process.stdin via readline; swap in a
