@@ -729,6 +729,43 @@ test('an unreadable template is reported inline by list and as a usage error by 
   }
 });
 
+test('a glob crossing an unreadable directory logs a diagnostic and still exits 0', (t) => {
+  if (process.getuid?.() === 0) return t.skip('root bypasses directory permissions');
+  const { cwd, home } = makeDirs();
+  mkdirSync(join(cwd, 'src', 'locked'), { recursive: true });
+  writeFileSync(join(cwd, 'src', 'a.ts'), '');
+  writeFileSync(join(cwd, 'src', 'locked', 'b.ts'), '');
+  chmodSync(join(cwd, 'src', 'locked'), 0o000);
+  const run = (env: NodeJS.ProcessEnv) =>
+    spawnSync(process.execPath, [CLI, 'Review {{file}}', '--file=src/**', '--no-interactive'], {
+      cwd,
+      encoding: 'utf-8',
+      env: { ...process.env, HOME: home, USERPROFILE: home, ...env },
+      timeout: 30_000,
+    });
+  try {
+    // Default mode: one plain stderr line naming the skip, and the run
+    // still succeeds with the readable files.
+    const plain = run({});
+    assert.strictEqual(plain.status, 0, plain.stderr);
+    assert.match(plain.stdout, /Review src\/a\.ts/);
+    assert.match(plain.stderr, /promptargs: glob value skipped 1 unreadable directory \(EACCES\)/);
+    // JSON mode: one resolver_glob_dir_unreadable line with a bounded count
+    // and the error class, and no paths anywhere in the JSON output.
+    const json = run({ PROMPTARGS_LOG: 'json' });
+    assert.strictEqual(json.status, 0, json.stderr);
+    const events = json.stderr.trim().split('\n').filter(Boolean).map(l => JSON.parse(l));
+    assert.deepStrictEqual(
+      events.filter(e => e.event === 'resolver_glob_dir_unreadable'),
+      [{ event: 'resolver_glob_dir_unreadable', count: 1, error_class: 'io' }],
+    );
+    assert.ok(!json.stderr.includes(join(cwd, 'src', 'locked')), 'the JSON output leaks no path');
+  } finally {
+    chmodSync(join(cwd, 'src', 'locked'), 0o755);
+    rmSync(dirname(cwd), { recursive: true, force: true });
+  }
+});
+
 test('--parallel is not advertised in help or the README', () => {
   const { cwd, home } = makeDirs();
   const res = runCli(['help'], cwd, home);
