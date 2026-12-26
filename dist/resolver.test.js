@@ -1,6 +1,6 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert';
-import { mkdtempSync, writeFileSync, rmSync, mkdirSync, globSync, realpathSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync, mkdirSync, chmodSync, globSync, realpathSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -345,6 +345,97 @@ describe('resolve glob expansion', () => {
         const r = await resolve([v('pa_f')], { pa_f: pattern }, false);
         assert.strictEqual(r.values.pa_f, pattern);
         assert.strictEqual(r.iterations.length, 1);
+    });
+    it('stays silent for missing paths and files in directory position', async (t) => {
+        // ENOENT (missing path) and ENOTDIR (file in directory position) are
+        // ordinary non-matches; the unreadable-directory diagnostic must not
+        // fire for them.
+        const warn = t.mock.method(console, 'error', () => { });
+        const file = join(tmp, 'plain-file-silent');
+        writeFileSync(file, 'not a dir');
+        await resolve([v('pa_f')], { pa_f: join(tmp, 'no-such-dir', '*.ts') }, false);
+        await resolve([v('pa_g')], { pa_g: join(file, '*.md') }, false);
+        assert.strictEqual(warn.mock.callCount(), 0);
+    });
+    it('warns once per value when a glob crosses an unreadable directory', async (t) => {
+        if (process.getuid?.() === 0)
+            return t.skip('root bypasses directory permissions');
+        const dir = join(tmp, 'unreadable');
+        mkdirSync(join(dir, 'locked'), { recursive: true });
+        writeFileSync(join(dir, 'a.ts'), '');
+        writeFileSync(join(dir, 'locked', 'b.ts'), '');
+        chmodSync(join(dir, 'locked'), 0o000);
+        const warn = t.mock.method(console, 'error', () => { });
+        try {
+            const r = await resolve([v('pa_f')], { pa_f: join(dir, '**', '*.ts') }, false);
+            // The file under the unreadable directory is still dropped; the fix is
+            // the diagnostic, not the expansion result.
+            assert.deepStrictEqual(r.iterations.map(i => i.pa_f), [join(dir, 'a.ts')]);
+            assert.strictEqual(warn.mock.callCount(), 1);
+            const msg = String(warn.mock.calls[0].arguments[0]);
+            assert.match(msg, /skipped 1 unreadable directory/);
+            assert.match(msg, /EACCES/);
+            assert.ok(!msg.includes(join(dir, 'locked')), 'the skipped directory is not named');
+        }
+        finally {
+            chmodSync(join(dir, 'locked'), 0o755);
+        }
+    });
+    it('logs one resolver_glob_dir_unreadable JSON line per value under PROMPTARGS_LOG=json', async (t) => {
+        if (process.getuid?.() === 0)
+            return t.skip('root bypasses directory permissions');
+        const dir = join(tmp, 'unreadable-json');
+        mkdirSync(join(dir, 'locked'), { recursive: true });
+        writeFileSync(join(dir, 'a.ts'), '');
+        writeFileSync(join(dir, 'locked', 'b.ts'), '');
+        chmodSync(join(dir, 'locked'), 0o000);
+        const prev = process.env.PROMPTARGS_LOG;
+        const warn = t.mock.method(console, 'error', () => { });
+        try {
+            process.env.PROMPTARGS_LOG = 'json';
+            const r = await resolve([v('pa_f')], { pa_f: join(dir, '**', '*.ts') }, false);
+            assert.deepStrictEqual(r.iterations.map(i => i.pa_f), [join(dir, 'a.ts')]);
+            const lines = warn.mock.calls.map(c => JSON.parse(String(c.arguments[0])));
+            assert.deepStrictEqual(lines, [{ event: 'resolver_glob_dir_unreadable', count: 1, error_class: 'io' }]);
+            assert.ok(!String(warn.mock.calls[0].arguments[0]).includes(join(dir, 'locked')), 'the JSON line leaks no path');
+        }
+        finally {
+            if (prev === undefined)
+                delete process.env.PROMPTARGS_LOG;
+            else
+                process.env.PROMPTARGS_LOG = prev;
+            chmodSync(join(dir, 'locked'), 0o755);
+        }
+    });
+    it('aggregates one diagnostic per value, deduplicated across pieces and traversals', async (t) => {
+        if (process.getuid?.() === 0)
+            return t.skip('root bypasses directory permissions');
+        const dir = join(tmp, 'unreadable-dedupe');
+        mkdirSync(join(dir, 'locked'), { recursive: true });
+        writeFileSync(join(dir, 'a.ts'), '');
+        writeFileSync(join(dir, 'b.md'), '');
+        writeFileSync(join(dir, 'locked', 'c.ts'), '');
+        chmodSync(join(dir, 'locked'), 0o000);
+        const prev = process.env.PROMPTARGS_LOG;
+        const warn = t.mock.method(console, 'error', () => { });
+        try {
+            process.env.PROMPTARGS_LOG = 'json';
+            // Both comma-separated pieces cross the same unreadable directory, and
+            // within a piece it is visited by the ** descent and the wildcard
+            // segment; the count must be deduplicated and reported once per value.
+            const value = `${join(dir, '**', '*.ts')},${join(dir, '**', '*.md')}`;
+            const r = await resolve([v('pa_f')], { pa_f: value }, false);
+            assert.deepStrictEqual(r.iterations.map(i => i.pa_f), [join(dir, 'a.ts'), join(dir, 'b.md')]);
+            const lines = warn.mock.calls.map(c => JSON.parse(String(c.arguments[0])));
+            assert.deepStrictEqual(lines, [{ event: 'resolver_glob_dir_unreadable', count: 1, error_class: 'io' }]);
+        }
+        finally {
+            if (prev === undefined)
+                delete process.env.PROMPTARGS_LOG;
+            else
+                process.env.PROMPTARGS_LOG = prev;
+            chmodSync(join(dir, 'locked'), 0o755);
+        }
     });
 });
 describe('resolve interactive prompting', () => {

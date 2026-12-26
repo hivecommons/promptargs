@@ -18,7 +18,8 @@ export type LogEvent =
   | 'cli_subcommand_collision'
   | 'loader_dir_unreadable'
   | 'loader_entries_skipped'
-  | 'loader_dir_symlink';
+  | 'loader_dir_symlink'
+  | 'resolver_glob_dir_unreadable';
 
 export type ErrorClass = 'usage' | 'not_found' | 'io' | 'port_in_use' | 'unknown';
 

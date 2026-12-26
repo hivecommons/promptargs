@@ -8,11 +8,34 @@ import { join } from 'node:path';
 import { autodetect } from './autodetect.js';
 import { UsageError } from './flags.js';
 import { BACKSLASHES_BEFORE_COMMA, cartesian, hasGlobChars, splitUnescaped, zip } from './iterate.js';
-function expandPiece(piece) {
+import { diag, classifyError } from './log.js';
+// ENOENT (missing path) and ENOTDIR (file in directory position) are ordinary
+// non-matches and stay silent; anything else means files were dropped that
+// the user believes were included, which deserves a diagnostic.
+function noteUnreadableDir(skipped, dir, err) {
+    const code = err?.code;
+    if (code === 'ENOENT' || code === 'ENOTDIR')
+        return;
+    skipped.paths.add(dir);
+    if (skipped.first === undefined)
+        skipped.first = err;
+}
+// One diagnostic per value, mirroring loader_dir_unreadable: a legacy stderr
+// line by default, a JSON line with a count and the error class under
+// PROMPTARGS_LOG=json. Neither names the skipped directories.
+function reportSkippedDirs(skipped) {
+    const count = skipped.paths.size;
+    if (count === 0)
+        return;
+    const code = skipped.first?.code;
+    const plural = count === 1 ? 'directory' : 'directories';
+    diag('resolver_glob_dir_unreadable', { count, error_class: classifyError(skipped.first) }, `promptargs: glob value skipped ${count} unreadable ${plural}${code === undefined ? '' : ` (${code})`}`);
+}
+function expandPiece(piece, skipped) {
     // Glob pattern — expanded in-process (never via a shell) to avoid
     // command injection through crafted values.
     if (hasGlobChars(piece)) {
-        const files = expandGlob(piece);
+        const files = expandGlob(piece, skipped);
         if (files.length > 0)
             return files;
         // Not a valid glob, treat as literal
@@ -28,16 +51,23 @@ function expandArrayValue(raw, varName) {
     // An empty value expands to nothing, like a separator-only or empty @file value
     if (raw === '')
         return [];
+    // A bare '-' is a literal value, not stdin.
+    if (raw === '-')
+        return [raw];
+    // One diagnostic per value, so every piece of a comma-separated or @file
+    // value reports into the same collector.
+    const skipped = { paths: new Set() };
+    let expanded;
     // @file — read lines from file
     if (raw.startsWith('@') && existsSync(raw.slice(1))) {
         const filePath = raw.slice(1);
         try {
-            return readFileSync(filePath, 'utf8')
+            expanded = readFileSync(filePath, 'utf8')
                 .split('\n')
                 .map((l) => l.trim())
                 .filter(Boolean)
                 .map(unescapeCommas)
-                .flatMap(expandPiece);
+                .flatMap((l) => expandPiece(l, skipped));
         }
         catch (err) {
             const e = err;
@@ -47,14 +77,15 @@ function expandArrayValue(raw, varName) {
             throw new UsageError(`Variable "${varName}": could not read @${filePath}: ${e.message}`);
         }
     }
-    // A bare '-' is a literal value, not stdin.
-    if (raw === '-')
-        return [raw];
-    // Comma-separated: split first so each piece can be a glob
-    if (raw.includes(',')) {
-        return splitUnescaped(raw).flatMap(expandPiece);
+    else if (raw.includes(',')) {
+        // Comma-separated: split first so each piece can be a glob
+        expanded = splitUnescaped(raw).flatMap((piece) => expandPiece(piece, skipped));
     }
-    return expandPiece(raw);
+    else {
+        expanded = expandPiece(raw, skipped);
+    }
+    reportSkippedDirs(skipped);
+    return expanded;
 }
 function segmentToRegExp(segment) {
     const escaped = segment
@@ -63,34 +94,38 @@ function segmentToRegExp(segment) {
         .replace(/\?/g, '.');
     return new RegExp(`^${escaped}$`);
 }
-function descendantDirs(base) {
+function descendantDirs(base, skipped) {
     const out = [];
+    const dir = base === '' ? '.' : base;
     let entries;
     try {
-        entries = readdirSync(base === '' ? '.' : base, { withFileTypes: true });
+        entries = readdirSync(dir, { withFileTypes: true });
     }
-    catch {
+    catch (err) {
+        noteUnreadableDir(skipped, dir, err);
         return out;
     }
     for (const entry of entries) {
         if (entry.name.startsWith('.') || !entry.isDirectory())
             continue;
         const p = base === '' ? entry.name : join(base, entry.name);
-        out.push(p, ...descendantDirs(p));
+        out.push(p, ...descendantDirs(p, skipped));
     }
     return out;
 }
-function filesIn(base) {
+function filesIn(base, skipped) {
+    const dir = base === '' ? '.' : base;
     try {
-        return readdirSync(base === '' ? '.' : base, { withFileTypes: true })
+        return readdirSync(dir, { withFileTypes: true })
             .filter(e => !e.name.startsWith('.') && !e.isDirectory())
             .map(e => (base === '' ? e.name : join(base, e.name)));
     }
-    catch {
+    catch (err) {
+        noteUnreadableDir(skipped, dir, err);
         return [];
     }
 }
-function expandGlob(pattern) {
+function expandGlob(pattern, skipped) {
     const absolute = pattern.startsWith('/');
     const segments = pattern.split('/').filter(Boolean);
     let bases = [absolute ? '/' : ''];
@@ -103,12 +138,12 @@ function expandGlob(pattern) {
                 continue;
             const trailing = i === segments.length - 1;
             for (const base of bases) {
-                const dirs = [base, ...descendantDirs(base)];
+                const dirs = [base, ...descendantDirs(base, skipped)];
                 if (trailing) {
                     // The relative cwd base ('' or '.') is not itself a value
                     next.push(...dirs.filter(d => d !== '' && d !== '.'));
                     for (const d of dirs)
-                        next.push(...filesIn(d));
+                        next.push(...filesIn(d, skipped));
                 }
                 else {
                     next.push(...dirs);
@@ -126,11 +161,13 @@ function expandGlob(pattern) {
             const re = segmentToRegExp(segment);
             const matchHidden = segment.startsWith('.');
             for (const base of bases) {
+                const dir = base === '' ? '.' : base;
                 let entries;
                 try {
-                    entries = readdirSync(base === '' ? '.' : base);
+                    entries = readdirSync(dir);
                 }
-                catch {
+                catch (err) {
+                    noteUnreadableDir(skipped, dir, err);
                     continue;
                 }
                 for (const entry of entries) {
