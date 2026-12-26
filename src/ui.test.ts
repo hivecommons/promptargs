@@ -611,6 +611,39 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   });
 }
 
+test('a signal is left to the caller that listens for it, and close reports the total once', { skip: process.platform === 'win32' && 'POSIX signal semantics' }, () => {
+  const script = `
+    import(${JSON.stringify(pathToFileURL(join(__dirname, 'ui.js')).href)})
+      .then(m => {
+        let handled = 0;
+        process.on('SIGINT', () => { handled++; });
+        const server = m.startUI(0, { openBrowser: false });
+        server.once('listening', async () => {
+          const url = 'http://127.0.0.1:' + server.address().port + '/';
+          await (await fetch(url)).text();
+          await (await fetch(url)).text();
+          process.kill(process.pid, 'SIGINT');
+          setTimeout(() => {
+            console.error('handled=' + handled);
+            server.closeAllConnections();
+            server.close(() => console.error('listeners=' + process.listenerCount('SIGINT') + ',' + process.listenerCount('SIGTERM')));
+          }, 200);
+        });
+      });
+  `;
+  const res = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    encoding: 'utf-8',
+    timeout: 15000,
+    env: { ...process.env, PROMPTARGS_LOG: 'json' },
+  });
+  assert.strictEqual(res.status, 0, res.stderr);
+  const lines = res.stderr.trim().split('\n');
+  const total = '{"event":"ui_token_rejected_total","count":2}';
+  assert.strictEqual(lines.filter(l => l === total).length, 1, res.stderr);
+  assert.ok(lines.indexOf('handled=1') >= 0 && lines.indexOf('handled=1') < lines.indexOf(total), res.stderr);
+  assert.ok(lines.includes('listeners=1,0'), res.stderr);
+});
+
 test('startUI schedules a browser open by default', () => {
   // openBrowser defaults to true; run in a child with an empty PATH so the
   // platform open command is a harmless shell failure, never a real browser.
