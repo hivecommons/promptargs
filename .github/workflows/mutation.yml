@@ -1,8 +1,10 @@
 # Advisory mutation-testing report. Report-only: never fails CI on mutation
-# score (stryker thresholds.break is null) and is not a required check. A
-# nightly that produces no report does fail.
+# score (stryker thresholds.break is null) and is not a required check.
 # Pull requests mutate only the changed src files under a 20-minute budget;
 # the nightly run (6h budget for cold start) mutates the whole tree and refreshes the incremental file.
+# The one non-advisory condition: a nightly that produced no report at all
+# fails the scheduled run (the `unmeasured` job below), because that report
+# is the seed pull-request runs restore.
 name: Mutation (advisory)
 
 on:
@@ -23,9 +25,7 @@ jobs:
   mutation:
     runs-on: ubuntu-latest
     timeout-minutes: 350
-    # Advisory on pull requests only. A scheduled or dispatched run that
-    # produces no report must finish red (hivecommons/pluk#752).
-    continue-on-error: ${{ github.event_name == 'pull_request' }}
+    continue-on-error: true
     permissions:
       contents: read
     env:
@@ -81,15 +81,35 @@ jobs:
         # and must be a full measurement.
         run: npx stryker run --incrementalFile "$INCREMENTAL_FILE" --force
 
-      - name: Report missing nightly mutation report
-        if: github.event_name != 'pull_request' && hashFiles('reports/mutation/**') == ''
-        run: |
-          echo "::error title=Mutation (advisory)::nightly Stryker run produced no report (timed out or crashed); incremental cache not refreshed"
-          exit 1
-
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: mutation-report
           path: reports/mutation
           if-no-files-found: ignore
+
+  # The mutation job is continue-on-error and the report artifact is uploaded
+  # with if-no-files-found: ignore, so a nightly killed at the step timeout
+  # before Stryker wrote reports/mutation used to finish green with nothing
+  # but a warning annotation — while silently leaving the incremental seed a
+  # night staler. The report is what pull-request runs restore, so a missing
+  # one must be loud. Scores stay advisory; pull-request runs (where no
+  # changed src file legitimately means no report) are untouched.
+  unmeasured:
+    name: Nightly mutation produced a report
+    needs: mutation
+    if: always() && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          names="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].name')"
+          if ! printf '%s\n' "$names" | grep -qx 'mutation-report'; then
+            echo "::error::nightly Stryker run produced no report (timed out or crashed); incremental cache not refreshed"
+            exit 1
+          fi
