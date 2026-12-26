@@ -1,0 +1,1 @@
+A glob value whose literal (wildcard-free) segment sits under an unreadable directory, such as `src/*/sub/*.ts` or `src/locked/sub/*.ts` with `src/locked` at mode 000, no longer drops those files silently: it prints the same `resolver_glob_dir_unreadable` line as other unreadable directories. (#538)
