@@ -1,0 +1,1 @@
+The release-rollback and incident-response runbooks now run the `npx` check of a published version from outside the checkout; inside a checkout at that version, `npx` fails with `promptargs: not found` even when the release is good. (#533)

@@ -20,10 +20,12 @@ A failure in step 3 can leave a GitHub release without a matching npm version. W
 
 ```bash
 npm view @hivecommons/promptargs version dist-tags
-npx --yes @hivecommons/promptargs@<version> --help
+(cd "$(mktemp -d)" && npx --yes @hivecommons/promptargs@<version> --help)
 gh release view v<version> --repo hivecommons/promptargs
 gh run list --workflow release.yml --repo hivecommons/promptargs --limit 3
 ```
+
+Keep the `cd` in the `npx` line. Inside a promptargs checkout at that same version, `npx` resolves the spec to the checkout instead of the registry and fails with `promptargs: not found`, which says nothing about the published package.
 
 ## Roll back a bad release
 
