@@ -141,6 +141,17 @@ test('the --help probe both runbooks tell responders to run exits 0', () => {
     const res = spawnSync(process.execPath, [CLI, '--help'], { encoding: 'utf-8', timeout: 30_000 });
     assert.strictEqual(res.status, 0, res.stderr);
 });
+test('every npx probe in the runbooks runs outside the checkout', () => {
+    // Inside a checkout whose package.json matches <version>, npx resolves the
+    // spec to the checkout itself and fails with "promptargs: not found".
+    for (const [name, text] of [['incident', incident], ['rollback', rollback]]) {
+        const probes = text.split('\n').filter((l) => l.includes('npx ') && l.includes('@<version>'));
+        assert.ok(probes.length > 0, `${name} runbook lost its npx probe`);
+        for (const line of probes) {
+            assert.ok(line.includes('(cd "$(mktemp -d)" && npx --yes '), `${name} runbook runs npx from the current directory: ${line}`);
+        }
+    }
+});
 test('every workflow file the runbooks name exists', () => {
     const named = new Set([...(incident + rollback).matchAll(/`?([a-z-]+\.yml)`?/g)].map((x) => x[1]));
     assert.ok(named.has('release.yml') && named.has('auto-release.yml'), 'rollback runbook lost its workflow references');
