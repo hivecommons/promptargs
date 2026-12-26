@@ -1,0 +1,1 @@
+The nightly Mutation (advisory) workflow now fails when it produces no report, instead of finishing green with a warning; mutation scores stay advisory and pull request runs are unchanged. (hivecommons/pluk#752)
