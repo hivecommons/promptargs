@@ -1,5 +1,6 @@
 # Advisory mutation-testing report. Report-only: never fails CI on mutation
-# score (stryker thresholds.break is null) and is not a required check.
+# score (stryker thresholds.break is null) and is not a required check. A
+# nightly that produces no report does fail.
 # Pull requests mutate only the changed src files under a 20-minute budget;
 # the nightly run (6h budget for cold start) mutates the whole tree and refreshes the incremental file.
 name: Mutation (advisory)
@@ -22,7 +23,9 @@ jobs:
   mutation:
     runs-on: ubuntu-latest
     timeout-minutes: 350
-    continue-on-error: true
+    # Advisory on pull requests only. A scheduled or dispatched run that
+    # produces no report must finish red (hivecommons/pluk#752).
+    continue-on-error: ${{ github.event_name == 'pull_request' }}
     permissions:
       contents: read
     env:
@@ -80,7 +83,9 @@ jobs:
 
       - name: Report missing nightly mutation report
         if: github.event_name != 'pull_request' && hashFiles('reports/mutation/**') == ''
-        run: echo "::warning title=Mutation (advisory)::nightly Stryker run produced no report (timed out or crashed); incremental cache not refreshed"
+        run: |
+          echo "::error title=Mutation (advisory)::nightly Stryker run produced no report (timed out or crashed); incremental cache not refreshed"
+          exit 1
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
