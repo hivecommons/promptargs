@@ -306,3 +306,45 @@ test('template-not-found runbook names the event a missing template actually log
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('wrong-values runbook matches what the CLI does with each value, and is linked', () => {
+  const runbook = readFileSync(join(RUNBOOKS, 'wrong-values.md'), 'utf-8');
+  const dir = mkdtempSync(join(tmpdir(), 'promptargs-runbook-'));
+  try {
+    mkdirSync(join(dir, 'src'));
+    for (const f of ['a.go', 'b.go', '.hidden.go']) writeFileSync(join(dir, 'src', f), '');
+    const env: NodeJS.ProcessEnv = { ...process.env, HOME: dir, USERPROFILE: dir };
+    delete env.PROMPTARGS_LOG;
+    const run = (template: string, ...args: string[]) =>
+      spawnSync(process.execPath, [CLI, template, ...args], { cwd: dir, encoding: 'utf-8', env, timeout: 30_000 });
+    const out = (...args: string[]) => {
+      const res = run('{{file}}', ...args);
+      assert.strictEqual(res.status, 0, res.stderr);
+      return res.stdout.trim();
+    };
+
+    // Unmatched patterns, unsupported syntax and missing list files pass through with exit 0.
+    for (const literal of ['src/*.gp', 'src/[ab].go', '@nolist.txt']) assert.strictEqual(out(`--file=${literal}`), literal);
+    assert.strictEqual(out('--file=src/*.{go,ts}'), 'src/*.{go\n---\nts}');
+    assert.strictEqual(out('--file=src/*.go').replaceAll('\\', '/'), 'src/a.go\n---\nsrc/b.go');
+
+    const fromDefault = run('{{file=src/*.go}}');
+    assert.strictEqual(fromDefault.stdout.trim(), 'src/*.go', fromDefault.stderr);
+
+    const unquoted = run('{{file}}', '--file', 'src/a.go', 'src/b.go');
+    assert.strictEqual(unquoted.status, 1);
+    assert.match(unquoted.stderr, /Unexpected argument: src\/b\.go/);
+
+    const zipped = run('{{a}}{{b}}', '--a=1,2,3', '--b=x,y');
+    assert.strictEqual(zipped.stdout.trim(), '1x\n---\n2y\n---\n3x', zipped.stderr);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+
+  const resolver = readFileSync(join(ROOT, 'src', 'resolver.ts'), 'utf-8');
+  assert.ok(runbook.includes('`resolver_glob_dir_unreadable`') && resolver.includes("'resolver_glob_dir_unreadable'"), 'runbook and resolver.ts disagree on the unreadable-directory event');
+  assert.ok(runbook.includes('glob value skipped') && resolver.includes('glob value skipped'), 'runbook and resolver.ts disagree on the unreadable-directory message');
+  for (const file of ['CONTRIBUTING.md', join('runbooks', 'README.md')]) {
+    assert.ok(readFileSync(join(ROOT, file), 'utf-8').includes('wrong-values.md'), `${file} does not link wrong-values.md`);
+  }
+});
