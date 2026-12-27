@@ -2,6 +2,7 @@
  * Auto-detect variable values from the current environment.
  */
 import { execSync } from 'node:child_process';
+import { diag, classifyError } from './log.js';
 // gh is the only network call on the UI startup path; bound it so a stalled gh
 // (hung proxy, expired auth) cannot hang startup.
 const GH_TIMEOUT_MS = 5000;
@@ -9,6 +10,16 @@ const GH_TIMEOUT_MS = 5000;
 // throw ENOBUFS, which the catch below turns into a silent "nothing detected"
 // (#281). Raise it so large diffs are returned rather than dropped.
 const GIT_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
+// A command that ran and exited non-zero (no repo, no PR, not installed) is
+// ordinary "nothing detected" and carries no `code`. A `code` (ETIMEDOUT,
+// ENOBUFS) means the lookup itself broke, so the blank may silently take its
+// default: say so, without the command output or any path.
+function reportFailure(tool, err) {
+    const code = err.code;
+    if (typeof code !== 'string')
+        return;
+    diag('autodetect_failed', { status: tool, error_class: classifyError(err) }, `promptargs: auto-detection with ${tool} failed (${code}); a value may be missing or not the one expected`);
+}
 function git(cmd) {
     try {
         const out = execSync(`git ${cmd}`, {
@@ -21,7 +32,8 @@ function git(cmd) {
         // otherwise it would override the template default and skip the prompt.
         return out || undefined;
     }
-    catch {
+    catch (err) {
+        reportFailure('git', err);
         return undefined;
     }
 }
@@ -54,7 +66,8 @@ const DETECTORS = {
             }).trim();
             return out || undefined;
         }
-        catch {
+        catch (err) {
+            reportFailure('gh', err);
             return undefined;
         }
     },

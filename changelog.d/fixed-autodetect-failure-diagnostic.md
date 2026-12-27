@@ -1,0 +1,1 @@
+When `git` or `gh` auto-detection times out or overflows, one line on stderr now says so (`autodetect_failed` under `PROMPTARGS_LOG=json`) instead of the blank silently taking its default or a different value.
