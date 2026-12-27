@@ -344,6 +344,9 @@ test('wrong-values runbook matches what the CLI does with each value, and is lin
   const resolver = readFileSync(join(ROOT, 'src', 'resolver.ts'), 'utf-8');
   assert.ok(runbook.includes('`resolver_glob_dir_unreadable`') && resolver.includes("'resolver_glob_dir_unreadable'"), 'runbook and resolver.ts disagree on the unreadable-directory event');
   assert.ok(runbook.includes('glob value skipped') && resolver.includes('glob value skipped'), 'runbook and resolver.ts disagree on the unreadable-directory message');
+  const autodetect = readFileSync(join(ROOT, 'src', 'autodetect.ts'), 'utf-8');
+  assert.ok(runbook.includes('`autodetect_failed`') && autodetect.includes("'autodetect_failed'"), 'runbook and autodetect.ts disagree on the auto-detection event');
+  assert.ok(runbook.includes('auto-detection with') && autodetect.includes('auto-detection with'), 'runbook and autodetect.ts disagree on the auto-detection message');
   for (const file of ['CONTRIBUTING.md', join('runbooks', 'README.md')]) {
     assert.ok(readFileSync(join(ROOT, file), 'utf-8').includes('wrong-values.md'), `${file} does not link wrong-values.md`);
   }

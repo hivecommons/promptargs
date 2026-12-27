@@ -282,6 +282,23 @@ describe('autodetectAll', () => {
     });
 });
 describe('pr detector', () => {
+    it('stays silent when gh exits non-zero, as on a branch with no PR', t => {
+        if (process.platform === 'win32')
+            return t.skip('POSIX shim script');
+        const shim = mkdtempSync(join(tmpdir(), 'pa-gh-shim-'));
+        writeFileSync(join(shim, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+        const errors = t.mock.method(console, 'error', () => { });
+        const prevPath = process.env.PATH;
+        process.env.PATH = `${shim}${delimiter}${prevPath ?? ''}`;
+        try {
+            assert.strictEqual(autodetect('pr'), undefined);
+            assert.strictEqual(errors.mock.callCount(), 0);
+        }
+        finally {
+            process.env.PATH = prevPath;
+            rmSync(shim, { recursive: true, force: true });
+        }
+    });
     it('returns undefined when gh exits 0 with empty output', t => {
         // A branch with no PR: gh succeeds but prints nothing, so the detector
         // must map '' to undefined rather than returning an empty value.
@@ -305,14 +322,22 @@ describe('pr detector', () => {
         const shim = mkdtempSync(join(tmpdir(), 'pa-gh-shim-'));
         // exec so the timeout kill hits sleep itself and closes the pipes.
         writeFileSync(join(shim, 'gh'), '#!/bin/sh\nexec sleep 8\n', { mode: 0o755 });
+        const errors = t.mock.method(console, 'error', () => { });
+        const prevLog = process.env.PROMPTARGS_LOG;
+        process.env.PROMPTARGS_LOG = 'json';
         const prevPath = process.env.PATH;
         process.env.PATH = `${shim}${delimiter}${prevPath ?? ''}`;
         try {
             const start = Date.now();
             assert.strictEqual(autodetect('pr'), undefined);
             assert.ok(Date.now() - start < 7500, 'pr detector must give up before the shim finishes');
+            assert.deepStrictEqual(errors.mock.calls.map(c => JSON.parse(c.arguments[0])), [{ event: 'autodetect_failed', status: 'gh', error_class: 'io' }]);
         }
         finally {
+            if (prevLog === undefined)
+                delete process.env.PROMPTARGS_LOG;
+            else
+                process.env.PROMPTARGS_LOG = prevLog;
             process.env.PATH = prevPath;
             rmSync(shim, { recursive: true, force: true });
         }
