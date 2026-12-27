@@ -80,6 +80,8 @@ If `promptargs ui` will not start or the page answers `Forbidden`, see [runbooks
 
 If a user reports `Template "<name>" not found.` or a template missing from `promptargs list`, see [runbooks/template-not-found.md](runbooks/template-not-found.md).
 
+If a run succeeds but has wrong values or the wrong number of runs, see [runbooks/wrong-values.md](runbooks/wrong-values.md).
+
 ## Pull requests
 
 - Work on a feature branch; do not push directly to `main`.
