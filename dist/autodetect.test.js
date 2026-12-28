@@ -1,7 +1,7 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert';
 import { execFileSync, execSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, delimiter } from 'node:path';
 import { tmpdir } from 'node:os';
 import { autodetect, autodetectAll, isSensitiveEnvName, isSensitiveEnvValue, AUTODETECT_VARS } from './autodetect.js';
@@ -53,6 +53,17 @@ describe('git detectors', () => {
         finally {
             execSync('git remote set-url origin https://github.com/pa-test-org/pa-test-repo.git', { stdio: 'pipe', timeout: 10_000 });
         }
+    });
+    it('reads repo/org from origin only, as the README says (#547)', () => {
+        execSync('git remote rename origin upstream', { stdio: 'pipe', timeout: 10_000 });
+        try {
+            assert.deepStrictEqual(autodetectAll(['repo', 'org', 'branch']), { branch: 'pa-test-branch' });
+        }
+        finally {
+            execSync('git remote rename upstream origin', { stdio: 'pipe', timeout: 10_000 });
+        }
+        const readme = readFileSync(join(prevCwd, 'README.md'), 'utf-8');
+        assert.ok(readme.includes('`{{repo}}` and `{{org}}` are read from the `origin` remote only.'), 'README does not say {{repo}} and {{org}} need an origin remote');
     });
     it('detects the git user name', () => {
         assert.strictEqual(autodetect('user'), 'PA Tester');

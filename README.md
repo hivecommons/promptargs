@@ -376,6 +376,13 @@ These variable names fill themselves automatically when you're in a git repo:
 | `{{diff}}` | Staged or unstaged diff |
 | `{{pr}}` | Current PR number |
 
+Three of these need more than a git repo:
+
+- `{{repo}}` and `{{org}}` are read from the `origin` remote only. A remote with any other name is ignored.
+- `{{pr}}` comes from `gh pr view`, so it needs the [GitHub CLI](https://cli.github.com/) installed and signed in (`gh auth login`), and a pull request for the current branch.
+
+When one of these is missing, promptargs prints no warning: `promptargs env` shows the variable as `(not detected)`, and a template uses its default or prompts you. With `--no-interactive` and no default, the run fails with `Missing value for {{pr}}` (or `{{repo}}`, `{{org}}`). Pass the value as a flag, such as `--pr=123`, to skip detection.
+
 ### 2. Terminal environment (any env var)
 
 Any environment variable in your terminal is available as a template variable. Use the same name:
