@@ -354,3 +354,46 @@ test('wrong-values runbook matches what the CLI does with each value, and is lin
     assert.ok(readFileSync(join(ROOT, file), 'utf-8').includes('wrong-values.md'), `${file} does not link wrong-values.md`);
   }
 });
+
+test('wrong-values runbook covers git and gh reachable only through a relative PATH entry', t => {
+  const rows = readFileSync(join(RUNBOOKS, 'wrong-values.md'), 'utf-8').split('\n');
+  const row = rows.find((r) => r.startsWith('|') && r.includes('absolute `PATH` entries'));
+  assert.ok(row, 'wrong-values.md has no row for git or gh missing from the absolute PATH entries');
+  const [, symptom, event, cause] = row.split('|').map((cell) => cell.trim());
+  assert.match(symptom, /nothing on stderr/);
+  assert.strictEqual(event, 'none');
+  assert.match(cause, /0\.11\.3 and later/);
+
+  if (process.platform === 'win32') return t.skip('POSIX shim script');
+  const dir = mkdtempSync(join(tmpdir(), 'promptargs-runbook-'));
+  try {
+    mkdirSync(join(dir, 'rel'));
+    for (const tool of ['git', 'gh']) {
+      writeFileSync(join(dir, 'rel', tool), '#!/bin/sh\necho https://example.com/acme/widget\n', { mode: 0o755 });
+    }
+    const run = (blank: string, path: string) =>
+      spawnSync(process.execPath, [CLI, `{{${blank}=fallback}}`], {
+        cwd: dir, encoding: 'utf-8', timeout: 30_000,
+        env: { HOME: dir, PATH: path, PROMPTARGS_LOG: 'json' },
+      });
+    for (const blank of ['branch', 'repo', 'org', 'diff', 'user', 'pr']) {
+      assert.ok(symptom.includes(`\`{{${blank}}}\``), `the row does not name {{${blank}}}`);
+      const relative = run(blank, 'rel');
+      assert.strictEqual(relative.status, 0, relative.stderr);
+      assert.strictEqual(relative.stdout.trim(), 'fallback', `{{${blank}}} was detected through a relative PATH entry; the runbook row is now wrong`);
+      assert.strictEqual(relative.stderr, '', `{{${blank}}} is no longer silent; the runbook row is now wrong`);
+      const absolute = run(blank, join(dir, 'rel'));
+      assert.notStrictEqual(absolute.stdout.trim(), 'fallback', `{{${blank}}} was not detected through an absolute PATH entry`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('release-rollback runbook states what a rollback below 0.11.3 reverts, before the next step', () => {
+  const step = /^1\. \*\*Stop new installs[\s\S]*?(?=^2\. )/m.exec(rollback)?.[0];
+  assert.ok(step, 'release-rollback.md lost its dist-tag step');
+  assert.match(step, /below 0\.11\.3/, 'the dist-tag step does not mention the 0.11.3 tool lookup change');
+  assert.match(step, /`git` and `gh`/);
+  assert.match(step, /working directory/);
+});

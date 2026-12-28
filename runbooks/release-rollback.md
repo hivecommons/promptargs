@@ -37,6 +37,7 @@ The `npm dist-tag` and `npm deprecate` commands below run against the live npm r
    ```bash
    npm dist-tag add @hivecommons/promptargs@<good-version> latest
    ```
+   Pointing `latest` below 0.11.3 also reverts the tool lookup change (#549): `git` and `gh` are again run by bare name through a shell, so relative and empty `PATH` entries are searched for them and, on Windows, so is the working directory. Choose 0.11.3 or later as the good version when one works. If none does, say so in the incident issue and ship the fix forward (step 3) soon.
 2. **Mark the bad version.** Users who pin it see the warning at install time:
    ```bash
    npm deprecate @hivecommons/promptargs@<bad-version> "Broken release, use <good-version> or later"
