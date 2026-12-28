@@ -326,6 +326,8 @@ test('wrong-values runbook matches what the CLI does with each value, and is lin
     finally {
         rmSync(dir, { recursive: true, force: true });
     }
+    // Published releases up to 0.11.2 are silent here, so a missing message proves nothing on them.
+    assert.match(runbook, /0\.11\.2 and earlier do not report `resolver_glob_dir_unreadable` or `autodetect_failed`/);
     const resolver = readFileSync(join(ROOT, 'src', 'resolver.ts'), 'utf-8');
     assert.ok(runbook.includes('`resolver_glob_dir_unreadable`') && resolver.includes("'resolver_glob_dir_unreadable'"), 'runbook and resolver.ts disagree on the unreadable-directory event');
     assert.ok(runbook.includes('glob value skipped') && resolver.includes('glob value skipped'), 'runbook and resolver.ts disagree on the unreadable-directory message');

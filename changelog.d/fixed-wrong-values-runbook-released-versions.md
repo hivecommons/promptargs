@@ -1,0 +1,1 @@
+- Say in the wrong-values runbook that 0.11.2 and earlier do not report unreadable glob directories or failed auto-detection.

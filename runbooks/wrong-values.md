@@ -4,6 +4,8 @@ Use this runbook when `promptargs <template>` succeeds but the prompt is wrong: 
 
 Exit status 0 does not mean a `--var` value expanded. Ask the reporter for the command line, the directory they ran it from, and the stderr output of a re-run with `PROMPTARGS_LOG=json` set. Adding `--status` shows the first value and the run count (`[1/N]`) without printing the prompt.
 
+Check the reporter's version first (`npm ls -g @hivecommons/promptargs` for a global install; there is no `--version` flag). `promptargs` 0.11.2 and earlier do not report `resolver_glob_dir_unreadable` or `autodetect_failed`, so on those versions the absence of either message rules nothing out: check the permissions of the directories the glob crosses, and pass auto-detected values as flags.
+
 | Symptom | `event` | Cause | Fix |
 | --- | --- | --- | --- |
 | The prompt holds the pattern itself, such as `src/*.gp` | none | The glob matched nothing, so it is used as literal text. Relative patterns start at the current working directory | Correct the pattern, or `cd` to the directory it is relative to |
