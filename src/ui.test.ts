@@ -760,20 +760,63 @@ test('startUI reports EACCES cleanly instead of crashing', async t => {
   assert.ok(json.stderr.split('\n').includes('{"event":"ui_start_error","error_class":"io"}'), json.stderr);
 });
 
-test('startUI rethrows server errors that are neither EADDRINUSE nor EACCES', async () => {
+test('startUI rethrows post-listen server errors that are neither EADDRINUSE nor EACCES', async () => {
   const { server } = await launch();
   const lines: string[] = [];
   const origError = console.error;
   console.error = (...args: unknown[]) => { lines.push(args.join(' ')); };
   try {
-    const err = Object.assign(new Error('synthetic bind failure'), { code: 'EPROTO' });
+    const err = Object.assign(new Error('synthetic runtime failure'), { code: 'EPROTO' });
     // The handler runs synchronously inside emit, so a rethrow surfaces here;
     // a swallowed error would make emit return true instead.
     assert.throws(() => server.emit('error', err), (thrown: unknown) => thrown === err);
-    assert.deepEqual(lines, [], 'unclassified errors are not reported as ui_start_error');
+    assert.deepEqual(lines, [], 'post-listen errors are not reported as ui_start_error');
   } finally {
     console.error = origError;
     await closeServer(server);
+  }
+});
+
+test('startUI emits ui_start_error for other pre-listen failures, then rethrows', async () => {
+  // The listen callback cannot have run within the same synchronous block,
+  // so emitting right after startUI returns is deterministically pre-listen.
+  const cases: Array<{ err: Error; expected: string }> = [
+    { err: Object.assign(new Error('sandbox forbids listening'), { code: 'EPERM' }), expected: '{"event":"ui_start_error","error_class":"io"}' },
+    { err: new Error('not an errno failure'), expected: '{"event":"ui_start_error","error_class":"unknown"}' },
+  ];
+  const origError = console.error;
+  const origLog = console.log;
+  const savedLog = process.env.PROMPTARGS_LOG;
+  console.log = () => {};
+  try {
+    for (const { err, expected } of cases) {
+      const lines: string[] = [];
+      console.error = (...args: unknown[]) => { lines.push(args.join(' ')); };
+      process.env.PROMPTARGS_LOG = 'json';
+      const server = startUI(0, { openBrowser: false });
+      // The handler runs synchronously inside emit, so a rethrow surfaces here;
+      // a swallowed error would make emit return true instead.
+      assert.throws(() => server.emit('error', err), (thrown: unknown) => thrown === err);
+      assert.ok(lines.includes(expected), `expected ${expected} in ${JSON.stringify(lines)}`);
+
+      // Without json logging the event is silent: the rethrown stack trace is
+      // the whole default output, unchanged.
+      delete process.env.PROMPTARGS_LOG;
+      const quiet: string[] = [];
+      console.error = (...args: unknown[]) => { quiet.push(args.join(' ')); };
+      const quietServer = startUI(0, { openBrowser: false });
+      assert.throws(() => quietServer.emit('error', err), (thrown: unknown) => thrown === err);
+      assert.deepEqual(quiet, [], 'pre-listen failures print nothing without PROMPTARGS_LOG=json');
+      // The synthetic error left the real listen pending, so close() may call
+      // back with ERR_SERVER_NOT_RUNNING; either way the server is down.
+      await new Promise<void>(resolve => quietServer.close(() => resolve()));
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
+  } finally {
+    if (savedLog === undefined) delete process.env.PROMPTARGS_LOG;
+    else process.env.PROMPTARGS_LOG = savedLog;
+    console.error = origError;
+    console.log = origLog;
   }
 });
 
