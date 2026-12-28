@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { autodetect, isSensitiveEnvName, isSensitiveEnvValue, AUTODETECT_VARS } from './autodetect.js';
 import { truncateValue, PREVIEW_MAX_CHARS } from './truncate.js';
 import { diag, classifyError, jsonLogEnabled, logRequest } from './log.js';
+import { childEnv, windowsCommandInterpreter } from './tool-path.js';
 
 const DEFAULT_PORT = 3700;
 const OPEN_DELAY_MS = 500;
@@ -253,7 +254,11 @@ export function startUI(port = DEFAULT_PORT, options: StartUIOptions = {}): Serv
           // "?", so quote it for the shell; `start` reads its first quoted
           // argument as a window title, hence the empty one on Windows.
           const command = cmd === 'start' ? `start "" "${url}"` : `${cmd} "${url}"`;
-          exec(command, err => {
+          // On Windows, name the command interpreter by absolute path and
+          // keep its bare-name lookups on PATH; elsewhere the defaults apply.
+          const windows = process.platform === 'win32';
+          const options = windows ? { shell: windowsCommandInterpreter(), env: childEnv() } : {};
+          exec(command, options, err => {
             if (!err) return;
             // Through a shell, a missing opener surfaces as exit status 127 rather than ENOENT.
             const why = (err.code as unknown) === 127 ? 'not found' : String(err.code ?? err.message);

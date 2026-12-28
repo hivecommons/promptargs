@@ -68,6 +68,7 @@ const RUNTIME_FILES = [
     'dist/resolver.js',
     'dist/sanitize.js',
     'dist/status.js',
+    'dist/tool-path.js',
     'dist/ui.html',
     'dist/ui.js',
 ];
