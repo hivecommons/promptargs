@@ -1,0 +1,1 @@
+- `promptargs ui` now emits a `ui_start_error` event under `PROMPTARGS_LOG=json` for listen failures other than a busy or privileged port (for example `EPERM` in a sandbox or `EADDRNOTAVAIL` without loopback); default output, the stack trace and the exit status are unchanged. (#554)

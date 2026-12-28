@@ -236,9 +236,14 @@ export function startUI(port = DEFAULT_PORT, options: StartUIOptions = {}): Serv
     res.end(html);
   });
 
+  // Set once the server is bound, so a listen failure can be told apart from
+  // a later runtime error on a running server.
+  let listening = false;
+
   // Bind loopback only: the page embeds environment variables and must never
   // be reachable from other machines on the network.
   server.listen(port, '127.0.0.1', () => {
+    listening = true;
     const boundPort = (server.address() as AddressInfo).port;
     for (const h of allowedHostsFor(boundPort)) ALLOWED_HOSTS.add(h);
     const url = `http://localhost:${boundPort}/?${UI_TOKEN_PARAM}=${token}`;
@@ -304,6 +309,14 @@ export function startUI(port = DEFAULT_PORT, options: StartUIOptions = {}): Serv
     if (err.code === 'EACCES') {
       diag('ui_start_error', { error_class: classifyError(err) }, `Port ${port} needs elevated privileges (EACCES). Try: promptargs ui --port=${DEFAULT_PORT} or --port=0 to let the OS pick`);
       process.exit(1);
+    }
+    // Any other failure before the server is bound (EPERM where a sandbox
+    // forbids listening, EADDRNOTAVAIL without loopback) is still a start
+    // failure: report it as one so a PROMPTARGS_LOG=json support request has
+    // an event line to match, then rethrow. No legacy text is passed, so the
+    // default output, the stack trace and the exit status stay as they were.
+    if (!listening) {
+      diag('ui_start_error', { error_class: classifyError(err) });
     }
     throw err;
   });
