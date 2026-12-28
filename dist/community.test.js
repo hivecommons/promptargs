@@ -42,4 +42,16 @@ test('CONTRIBUTING.md points newcomers at starter issues, the integration form, 
     for (const url of expected)
         assert.ok(section.includes(`(${url})`), `CONTRIBUTING.md is missing ${url}`);
 });
+test('integration form offers every AI tool the README documents a skill for', () => {
+    const readme = readFileSync(join(ROOT, 'README.md'), 'utf-8');
+    const form = readFileSync(join(ROOT, '.github', 'ISSUE_TEMPLATE', 'integration_request.yml'), 'utf-8');
+    const start = readme.indexOf('### As a skill inside your AI tool');
+    assert.notStrictEqual(start, -1, 'README lost its "As a skill inside your AI tool" section');
+    const section = readme.slice(start, readme.indexOf('\n---', start));
+    const tools = [...section.matchAll(/^\*\*([^*:]+):\*\*/gm)].flatMap((m) => m[1].split(' / '));
+    assert.ok(tools.length > 0, 'README skill section names no tools');
+    for (const tool of tools) {
+        assert.match(form, new RegExp(`^ {8}- (\\w+ )?${tool}$`, 'm'), `integration_request.yml is missing ${tool}`);
+    }
+});
 //# sourceMappingURL=community.test.js.map
