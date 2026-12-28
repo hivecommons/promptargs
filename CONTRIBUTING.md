@@ -53,7 +53,7 @@ Output and support modules:
 - `status.ts` — renders the one-line `--status` fill state.
 - `log.ts` — opt-in structured diagnostics: with `PROMPTARGS_LOG=json`, `diag()` emits one JSON object per line to stderr.
 - `sanitize.ts` — strips terminal escape sequences from untrusted text (templates, diff output, environment values) before it reaches the terminal.
-- `tool-path.ts` — finds `git` and `gh` as absolute paths on `PATH` (absolute entries only, never the working directory) and runs them without a shell.
+- `tool-path.ts` - finds `git` and `gh` as absolute paths on `PATH` (absolute entries only, never the working directory) and runs them without a shell.
 - `truncate.ts` — dependency-free value truncation shared by `ui.ts`, `commands.ts` and `status.ts`; kept separate from `ui.ts` so importing it never pulls in the HTTP server.
 - `ui.ts` — serves the builder UI: a loopback-only HTTP server that renders `ui.html` with environment values embedded and a one-time token in the URL.
 - `ui.html` / `ui-harness.ts` — the browser builder app, and the test helper that compiles its inline script so coverage can see it.
