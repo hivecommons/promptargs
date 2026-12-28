@@ -2,14 +2,14 @@
  * Auto-detect variable values from the current environment.
  */
 
-import { execSync } from 'node:child_process';
 import { diag, classifyError } from './log.js';
+import { runTool } from './tool-path.js';
 
 // gh is the only network call on the UI startup path; bound it so a stalled gh
 // (hung proxy, expired auth) cannot hang startup.
 const GH_TIMEOUT_MS = 5000;
 
-// execSync's default 1 MiB maxBuffer makes `git diff` on a large staged change
+// The default 1 MiB maxBuffer makes `git diff` on a large staged change
 // throw ENOBUFS, which the catch below turns into a silent "nothing detected"
 // (#281). Raise it so large diffs are returned rather than dropped.
 const GIT_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
@@ -28,13 +28,11 @@ function reportFailure(tool: 'git' | 'gh', err: unknown): void {
   );
 }
 
-function git(cmd: string): string | undefined {
+// git and gh are resolved to absolute paths and run without a shell (see
+// tool-path.ts). A tool that is not installed is ordinary "nothing detected".
+function git(...args: string[]): string | undefined {
   try {
-    const out = execSync(`git ${cmd}`, {
-      encoding: 'utf8',
-      stdio: ['pipe', 'pipe', 'pipe'],
-      maxBuffer: GIT_MAX_BUFFER_BYTES,
-    }).trim();
+    const out = runTool('git', args, { maxBuffer: GIT_MAX_BUFFER_BYTES })?.trim();
     // Success with empty output (detached HEAD for `branch --show-current`,
     // clean tree for `diff`) is "nothing detected", not an empty value —
     // otherwise it would override the template default and skip the prompt.
@@ -45,16 +43,18 @@ function git(cmd: string): string | undefined {
   }
 }
 
+const DIFF_ARGS = ['diff', '--no-color', '--no-ext-diff', '--no-textconv'];
+
 const DETECTORS: Record<string, () => string | undefined> = {
-  branch: () => git('branch --show-current'),
+  branch: () => git('branch', '--show-current'),
   repo: () => {
-    const remote = git('remote get-url origin')?.replace(/\/+$/, '');
+    const remote = git('remote', 'get-url', 'origin')?.replace(/\/+$/, '');
     if (!remote) return undefined;
     const match = remote.match(/\/([^/]+?)(?:\.git)?$/);
     return match?.[1];
   },
   org: () => {
-    const remote = git('remote get-url origin')?.replace(/\/+$/, '');
+    const remote = git('remote', 'get-url', 'origin')?.replace(/\/+$/, '');
     if (!remote) return undefined;
     const match = remote.match(/[/:]([\w.-]+)\/[\w.-]+?(?:\.git)?$/);
     return match?.[1];
@@ -62,21 +62,17 @@ const DETECTORS: Record<string, () => string | undefined> = {
   // `color.ui=always`, `diff.external`, and `diff.<driver>.textconv` are
   // honoured even when stdout is a pipe, so force a plain unified diff (#386,
   // #388).
-  diff: () => git('diff --no-color --no-ext-diff --no-textconv --staged') || git('diff --no-color --no-ext-diff --no-textconv'),
+  diff: () => git(...DIFF_ARGS, '--staged') || git(...DIFF_ARGS),
   pr: () => {
     try {
-      const out = execSync('gh pr view --json number --jq .number', {
-        encoding: 'utf8',
-        stdio: ['pipe', 'pipe', 'pipe'],
-        timeout: GH_TIMEOUT_MS,
-      }).trim();
+      const out = runTool('gh', ['pr', 'view', '--json', 'number', '--jq', '.number'], { timeout: GH_TIMEOUT_MS })?.trim();
       return out || undefined;
     } catch (err) {
       reportFailure('gh', err);
       return undefined;
     }
   },
-  user: () => git('config user.name'),
+  user: () => git('config', 'user.name'),
   date: () => new Date().toLocaleDateString('sv-SE'),
 };
 

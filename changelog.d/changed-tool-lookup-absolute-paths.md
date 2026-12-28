@@ -1,0 +1,1 @@
+`git` and `gh` are now resolved to absolute paths from the absolute entries of `PATH` and run directly instead of through a shell. Relative and empty `PATH` entries, and on Windows the working directory, are not searched for them. (#549)
