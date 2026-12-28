@@ -1,0 +1,1 @@
+The wrong-values runbook now covers auto-detected blanks that silently take their default because `git` or `gh` is not in an absolute `PATH` entry, and the release-rollback runbook says what pointing `latest` below 0.11.3 reverts. (#552)
