@@ -252,8 +252,8 @@ Review db.go for correctness issues.
 Status lines showing iteration progress go to stderr:
 
 ```
-✅ review [1/5]: file=api.go    focus=correctness  tone=concise
-✅ review [2/5]: file=auth.go   focus=correctness  tone=concise
+✅ review [1/5]: file=api.go  focus=correctness(default)  tone=concise(default)
+✅ review [2/5]: file=auth.go  focus=correctness(default)  tone=concise(default)
 ...
 ```
 
@@ -281,9 +281,9 @@ promptargs "Review {{file}} for {{focus}}" \
 ```
 
 ```
-✅ [1/3]: file=api.go   focus=security
-✅ [2/3]: file=auth.go  focus=perf
-✅ [3/3]: file=db.go    focus=correctness
+✅ inline [1/3]: file=api.go  focus=security
+✅ inline [2/3]: file=auth.go  focus=perf
+✅ inline [3/3]: file=db.go  focus=correctness
 ```
 
 When arrays have different lengths, the number of runs is the length of the longest array, and shorter arrays repeat (cycle around):
@@ -295,9 +295,9 @@ promptargs "Review {{file}} for {{focus}}" \
 ```
 
 ```
-✅ [1/3]: file=api.go   focus=security
-✅ [2/3]: file=auth.go  focus=security
-✅ [3/3]: file=db.go    focus=security
+✅ inline [1/3]: file=api.go  focus=security
+✅ inline [2/3]: file=auth.go  focus=security
+✅ inline [3/3]: file=db.go  focus=security
 ```
 
 Or with two unequal arrays:
@@ -309,9 +309,9 @@ promptargs "Review {{file}} for {{focus}}" \
 ```
 
 ```
-✅ [1/3]: file=a.go  focus=x
-✅ [2/3]: file=b.go  focus=y
-✅ [3/3]: file=c.go  focus=x
+✅ inline [1/3]: file=a.go  focus=x
+✅ inline [2/3]: file=b.go  focus=y
+✅ inline [3/3]: file=c.go  focus=x
 ```
 
 **Cross-product mode (`--cross`):** every combination of every value:
@@ -324,15 +324,15 @@ promptargs "Review {{file}} for {{focus}}" \
 ```
 
 ```
-✅ [1/9]: file=api.go   focus=security
-✅ [2/9]: file=api.go   focus=perf
-✅ [3/9]: file=api.go   focus=correctness
-✅ [4/9]: file=auth.go  focus=security
-✅ [5/9]: file=auth.go  focus=perf
-✅ [6/9]: file=auth.go  focus=correctness
-✅ [7/9]: file=db.go    focus=security
-✅ [8/9]: file=db.go    focus=perf
-✅ [9/9]: file=db.go    focus=correctness
+✅ inline [1/9]: file=api.go  focus=security
+✅ inline [2/9]: file=api.go  focus=perf
+✅ inline [3/9]: file=api.go  focus=correctness
+✅ inline [4/9]: file=auth.go  focus=security
+✅ inline [5/9]: file=auth.go  focus=perf
+✅ inline [6/9]: file=auth.go  focus=correctness
+✅ inline [7/9]: file=db.go  focus=security
+✅ inline [8/9]: file=db.go  focus=perf
+✅ inline [9/9]: file=db.go  focus=correctness
 ```
 
 3 files × 3 focuses = 9 runs. Use `--cross` when you want the full matrix.
