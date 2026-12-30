@@ -20,7 +20,8 @@ export type LogEvent =
   | 'loader_entries_skipped'
   | 'loader_dir_symlink'
   | 'resolver_glob_dir_unreadable'
-  | 'autodetect_failed';
+  | 'autodetect_failed'
+  | 'tool_unstartable';
 
 export type ErrorClass = 'usage' | 'not_found' | 'io' | 'port_in_use' | 'unknown';
 

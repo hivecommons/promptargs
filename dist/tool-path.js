@@ -6,6 +6,7 @@
 import { execFileSync } from 'node:child_process';
 import { accessSync, constants, statSync } from 'node:fs';
 import { posix, win32 } from 'node:path';
+import { diag } from './log.js';
 const WINDOWS = 'win32';
 // What execvp falls back to when PATH is unset (see child_process docs).
 const POSIX_DEFAULT_PATH = '/usr/bin:/bin';
@@ -163,6 +164,16 @@ export function buildInvocation(file, args, context = {}) {
     return { file: interpreter, args: ['/d', '/s', '/c', `"${commandLine}"`], windowsVerbatimArguments: true };
 }
 const defaultExec = (file, args, options) => execFileSync(file, args, { ...options, encoding: 'utf8' });
+const reportedUnstartable = new Set();
+// The tool was found but cannot be started (an unsafe batch shim path or no
+// command interpreter), which is not the same as "not installed". Said once
+// per tool; only the tool name is logged, never a path or argument.
+function reportUnstartable(name) {
+    if (reportedUnstartable.has(name))
+        return;
+    reportedUnstartable.add(name);
+    diag('tool_unstartable', { status: name, error_class: 'unknown' }, `promptargs: ${name} was found but cannot be started; auto-detected values from it will be missing`);
+}
 /**
  * Runs `name` with `args` (no shell) and returns its stdout, or undefined
  * when the tool is not installed. Throws what execFileSync throws when the
@@ -174,8 +185,10 @@ export function runTool(name, args, options = {}, context = {}) {
     if (file === undefined)
         return undefined;
     const invocation = buildInvocation(file, args, { ...context, platform });
-    if (invocation === undefined)
+    if (invocation === undefined) {
+        reportUnstartable(name);
         return undefined;
+    }
     const exec = context.exec ?? defaultExec;
     return exec(invocation.file, invocation.args, {
         stdio: ['pipe', 'pipe', 'pipe'],

@@ -192,6 +192,23 @@ test('runTool reports a missing tool as undefined without starting anything', ()
   );
 });
 
+test('runTool reports a found but unstartable tool once, with only its name', () => {
+  const lines: string[] = [];
+  const origError = console.error;
+  const origLog = process.env.PROMPTARGS_LOG;
+  console.error = (msg: unknown) => { lines.push(String(msg)); };
+  process.env.PROMPTARGS_LOG = 'json';
+  try {
+    const context = { platform: 'win32' as const, env: {}, isExecutable: () => false, find: () => 'C:\\%TOOLS%\\gh.cmd', exec: () => assert.fail('nothing should be started') };
+    assert.strictEqual(runTool('gh', ['pr', 'view'], {}, context), undefined);
+    assert.strictEqual(runTool('gh', ['pr', 'view'], {}, context), undefined);
+  } finally {
+    console.error = origError;
+    if (origLog === undefined) delete process.env.PROMPTARGS_LOG; else process.env.PROMPTARGS_LOG = origLog;
+  }
+  assert.deepStrictEqual(lines.map(l => JSON.parse(l)), [{ event: 'tool_unstartable', status: 'gh', error_class: 'unknown' }]);
+});
+
 test('runTool passes the absolute path, the argument array and the options through', () => {
   const calls: unknown[][] = [];
   const exec = (...call: unknown[]) => { calls.push(call); return 'out\n'; };
