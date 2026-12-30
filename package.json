@@ -9,6 +9,7 @@
   },
   "scripts": {
     "build": "tsc && node -e \"const fs = require('node:fs'); fs.copyFileSync('src/ui.html', 'dist/ui.html'); fs.copyFileSync('node_modules/mustache/mustache.mjs', 'dist/mustache.mjs')\"",
+    "build:mutation": "tsc && node -e \"const fs = require('node:fs'); fs.copyFileSync('src/ui.html', 'dist/ui.html'); fs.copyFileSync(require.resolve('mustache/mustache.mjs'), 'dist/mustache.mjs'); fs.chmodSync('dist/cli.js', fs.statSync('dist/cli.js').mode | 0o111)\"",
     "dev": "tsc --watch",
     "test": "node scripts/run-tests.mjs",
     "test:coverage": "node scripts/run-tests.mjs --coverage",
