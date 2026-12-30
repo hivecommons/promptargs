@@ -334,6 +334,9 @@ test('wrong-values runbook matches what the CLI does with each value, and is lin
     const autodetect = readFileSync(join(ROOT, 'src', 'autodetect.ts'), 'utf-8');
     assert.ok(runbook.includes('`autodetect_failed`') && autodetect.includes("'autodetect_failed'"), 'runbook and autodetect.ts disagree on the auto-detection event');
     assert.ok(runbook.includes('auto-detection with') && autodetect.includes('auto-detection with'), 'runbook and autodetect.ts disagree on the auto-detection message');
+    const toolPath = readFileSync(join(ROOT, 'src', 'tool-path.ts'), 'utf-8');
+    assert.ok(runbook.includes('`tool_unstartable`') && toolPath.includes("'tool_unstartable'"), 'runbook and tool-path.ts disagree on the unstartable-tool event');
+    assert.ok(runbook.includes('was found but cannot be started') && toolPath.includes('was found but cannot be started'), 'runbook and tool-path.ts disagree on the unstartable-tool message');
     for (const file of ['CONTRIBUTING.md', join('runbooks', 'README.md')]) {
         assert.ok(readFileSync(join(ROOT, file), 'utf-8').includes('wrong-values.md'), `${file} does not link wrong-values.md`);
     }

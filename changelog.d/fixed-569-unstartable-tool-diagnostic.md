@@ -1,0 +1,1 @@
+A Windows `git` or `gh` batch shim that is found but cannot be started (unsafe path or no command interpreter) is no longer reported as not installed: one line on stderr (`tool_unstartable` under `PROMPTARGS_LOG=json`) now says so, once per tool, instead of every auto-detected blank silently taking its default. (#569)
