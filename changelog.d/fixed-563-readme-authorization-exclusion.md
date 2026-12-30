@@ -1,0 +1,1 @@
+The README's credential-exclusion list now names `AUTHORIZATION`/`AUTHORISATION`, which auto-detection has refused since #148, so an operator checking why `{{AUTHORIZATION}}` did not auto-fill finds it in the documented list. (#563)
