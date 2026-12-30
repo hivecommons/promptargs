@@ -651,8 +651,7 @@ test('startUI schedules a browser open by default', () => {
   const script = `
     import(${JSON.stringify(pathToFileURL(join(__dirname, 'ui.js')).href)})
       .then(m => {
-        const server = m.startUI(0);
-        setTimeout(() => server.close(() => process.exit(0)), 900);
+        const server = m.startUI(0, { onBrowserOpenSettled: () => server.close(() => process.exit(0)) });
       });
   `;
   const res = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
@@ -690,8 +689,7 @@ test('browser open picks the right command for each platform', { skip: process.p
         Object.defineProperty(process, 'platform', { value: ${JSON.stringify(platform)} });
         import(${JSON.stringify(pathToFileURL(join(__dirname, 'ui.js')).href)})
           .then(m => {
-            const server = m.startUI(0);
-            setTimeout(() => server.close(() => process.exit(0)), 900);
+            const server = m.startUI(0, { onBrowserOpenSettled: () => server.close(() => process.exit(0)) });
           });
       `;
       const res = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
@@ -722,8 +720,7 @@ test('missing opener logs a hint', { skip: process.platform === 'win32' && 'POSI
   const script = `
     import(${JSON.stringify(pathToFileURL(join(__dirname, 'ui.js')).href)})
       .then(m => {
-        const server = m.startUI(0);
-        setTimeout(() => server.close(() => process.exit(0)), 900);
+        const server = m.startUI(0, { onBrowserOpenSettled: () => server.close(() => process.exit(0)) });
       });
   `;
   const res = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
@@ -756,8 +753,7 @@ test('an opener that runs but fails is not classified as missing', { skip: proce
     const script = `
       import(${JSON.stringify(pathToFileURL(join(__dirname, 'ui.js')).href)})
         .then(m => {
-          const server = m.startUI(0);
-          setTimeout(() => server.close(() => process.exit(0)), 900);
+          const server = m.startUI(0, { onBrowserOpenSettled: () => server.close(() => process.exit(0)) });
         });
     `;
     const res = spawnSync(process.execPath, ['--input-type=module', '-e', script], {

@@ -62,6 +62,8 @@ export function collectEnvVars(): EnvData {
 
 export interface StartUIOptions {
   openBrowser?: boolean;
+  /** Called once the browser-open attempt has settled (opener exited or failed to run). */
+  onBrowserOpenSettled?: () => void;
 }
 
 export function buildUIHtml(rawHtml: string, envVars: EnvData): string {
@@ -262,14 +264,18 @@ export function startUI(port = DEFAULT_PORT, options: StartUIOptions = {}): Serv
           // On Windows, name the command interpreter by absolute path and
           // keep its bare-name lookups on PATH; elsewhere the defaults apply.
           const windows = process.platform === 'win32';
-          const options = windows ? { shell: windowsCommandInterpreter(), env: childEnv() } : {};
-          exec(command, options, err => {
-            if (!err) return;
+          const execOptions = windows ? { shell: windowsCommandInterpreter(), env: childEnv() } : {};
+          exec(command, execOptions, err => {
+            if (!err) {
+              options.onBrowserOpenSettled?.();
+              return;
+            }
             // Through a shell, a missing opener surfaces as exit status 127 rather than ENOENT.
             const missing = (err.code as unknown) === 127;
             const why = missing ? 'not found' : String(err.code ?? err.message);
             diag('ui_browser_open_failed', { error_class: missing ? 'not_found' : classifyError(err) },
               `promptargs: could not open a browser (${cmd}: ${why}); open ${url} manually`);
+            options.onBrowserOpenSettled?.();
           });
         });
       }, OPEN_DELAY_MS);

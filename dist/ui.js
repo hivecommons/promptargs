@@ -228,14 +228,17 @@ export function startUI(port = DEFAULT_PORT, options = {}) {
                     // On Windows, name the command interpreter by absolute path and
                     // keep its bare-name lookups on PATH; elsewhere the defaults apply.
                     const windows = process.platform === 'win32';
-                    const options = windows ? { shell: windowsCommandInterpreter(), env: childEnv() } : {};
-                    exec(command, options, err => {
-                        if (!err)
+                    const execOptions = windows ? { shell: windowsCommandInterpreter(), env: childEnv() } : {};
+                    exec(command, execOptions, err => {
+                        if (!err) {
+                            options.onBrowserOpenSettled?.();
                             return;
+                        }
                         // Through a shell, a missing opener surfaces as exit status 127 rather than ENOENT.
                         const missing = err.code === 127;
                         const why = missing ? 'not found' : String(err.code ?? err.message);
                         diag('ui_browser_open_failed', { error_class: missing ? 'not_found' : classifyError(err) }, `promptargs: could not open a browser (${cmd}: ${why}); open ${url} manually`);
+                        options.onBrowserOpenSettled?.();
                     });
                 });
             }, OPEN_DELAY_MS);

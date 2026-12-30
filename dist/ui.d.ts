@@ -9,6 +9,8 @@ export interface EnvData {
 export declare function collectEnvVars(): EnvData;
 export interface StartUIOptions {
     openBrowser?: boolean;
+    /** Called once the browser-open attempt has settled (opener exited or failed to run). */
+    onBrowserOpenSettled?: () => void;
 }
 export declare function buildUIHtml(rawHtml: string, envVars: EnvData): string;
 export declare const UI_TOKEN_PARAM = "t";
