@@ -22,23 +22,38 @@ test('stryker never copies the test harness scratch files into the sandbox', () 
   );
 });
 
-// The exec-bit restore may be spelled as POSIX `chmod +x <target>` or as the
-// portable `fs.chmodSync('<target>', ... | 0o111)`; either must name every bin
-// target and run before `npm test`, or package.test.ts fails the dry run.
-test('stryker restores the exec bit on every bin target before running the suite', () => {
-  const command = config.commandRunner?.command ?? '';
-  const testStep = command.indexOf('npm test');
-  assert.notEqual(testStep, -1, 'commandRunner.command must run npm test');
+// Stryker compiles every mutant into the sandbox once and picks one at run time
+// through an environment variable, so the source is the same for all of them.
+// Building in commandRunner.command would repeat an identical full compile for
+// each of the ~1,500 mutants that reach the tests (#564).
+test('stryker builds the sandbox once instead of once per mutant', () => {
+  assert.equal(config.buildCommand, 'npm run build:mutation');
+  assert.doesNotMatch(
+    config.commandRunner?.command ?? '',
+    /\btsc\b|npm run build/,
+    'commandRunner.command runs once per mutant: keep the compile in buildCommand',
+  );
+});
+
+test('the mutation build compiles, then restores the exec bit on every bin target', () => {
+  const build = pkg.scripts['build:mutation'];
+  assert.match(build, /^tsc && /);
   for (const [name, target] of Object.entries(pkg.bin)) {
-    const posix = command.indexOf(`chmod +x ${target}`);
-    const portable = command.indexOf(`'${target}'`);
-    const restore = posix !== -1 ? posix : portable;
-    assert.notEqual(restore, -1, `commandRunner.command must restore the exec bit on ${target} (bin "${name}"): the sandbox copy drops the mode git tracks`);
-    if (posix === -1) {
-      assert.match(command, /chmodSync\(.*0o111\)/, `commandRunner.command must chmodSync ${target} with 0o111`);
-    }
-    assert.ok(restore < testStep, `exec-bit restore for ${target} must run before npm test`);
+    assert.ok(
+      build.includes(`fs.chmodSync('${target}', fs.statSync('${target}').mode | 0o111)`),
+      `build:mutation must restore the exec bit on ${target} (bin "${name}"): the sandbox copy drops the mode git tracks`,
+    );
   }
+});
+
+// Stryker runs buildCommand before it links node_modules into the sandbox, so
+// a node_modules/... path relative to the sandbox does not exist yet.
+test('the mutation build copies the same assets as the normal build', () => {
+  const build = pkg.scripts['build:mutation'];
+  for (const [, asset] of pkg.scripts.build.matchAll(/'(dist\/[^']+)'/g)) {
+    assert.ok(build.includes(`'${asset}'`), `build:mutation must also write ${asset}`);
+  }
+  assert.doesNotMatch(build, /node_modules\//, 'resolve packages with require.resolve: node_modules is not linked yet');
 });
 
 test('stryker runs the suite without the coverage gate so only assertions kill mutants', () => {
