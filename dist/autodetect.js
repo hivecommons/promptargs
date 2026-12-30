@@ -6,9 +6,11 @@ import { runTool } from './tool-path.js';
 // gh is the only network call on the UI startup path; bound it so a stalled gh
 // (hung proxy, expired auth) cannot hang startup.
 const DEFAULT_GH_TIMEOUT_MS = 5000;
-// PROMPTARGS_GH_TIMEOUT_MS overrides the bound (used by tests); anything that
-// is not a positive integer falls back to the default.
-function ghTimeoutMs() {
+// PROMPTARGS_GH_TIMEOUT_MS overrides the bound (documented in the README and
+// the wrong-values runbook); anything that is not a positive integer falls
+// back to the default. There is no upper bound: setting one is the operator's
+// deliberate choice to wait longer than the default startup-hang guard.
+export function ghTimeoutMs() {
     const raw = process.env.PROMPTARGS_GH_TIMEOUT_MS;
     if (raw === undefined || !/^[0-9]+$/.test(raw))
         return DEFAULT_GH_TIMEOUT_MS;
