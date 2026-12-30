@@ -22,7 +22,7 @@ concurrency:
 jobs:
   mutation:
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 355
     # Advisory on pull requests only. A scheduled or dispatched run that
     # produces no report must finish red (hivecommons/pluk#752).
     continue-on-error: ${{ github.event_name == 'pull_request' }}
@@ -74,7 +74,7 @@ jobs:
 
       - name: Stryker (nightly, whole tree)
         if: github.event_name != 'pull_request'
-        timeout-minutes: 330
+        timeout-minutes: 345
         continue-on-error: true
         # --force: the command test runner cannot see test-file changes, so
         # without it the nightly replays old verdicts. The nightly seeds PR runs
@@ -93,3 +93,33 @@ jobs:
           name: mutation-report
           path: reports/mutation
           if-no-files-found: ignore
+
+  report-failure:
+    needs: mutation
+    # Scheduled runs only, on every outcome: a success closes the tracking
+    # issue an earlier red nightly left open (same pattern as release.yml).
+    if: ${{ always() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      MUTATION_RESULT: ${{ needs.mutation.result }}
+    steps:
+      - name: Open, update, or close the failed-nightly issue
+        run: |
+          set -euo pipefail
+          export title="Mutation nightly failed"
+          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number,title --jq '[.[] | select(.title == env.title)][0].number // empty')"
+          if [ "$MUTATION_RESULT" != success ]; then
+            body="mutation.yml nightly did not succeed: $RUN_URL. Follow runbooks/mutation-nightly-failed.md."
+            if [ -n "$existing" ]; then
+              gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"
+            else
+              gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+            fi
+          elif [ -n "$existing" ]; then
+            gh issue close "$existing" --repo "$GITHUB_REPOSITORY" --comment "Mutation nightly succeeded: $RUN_URL"
+          fi
