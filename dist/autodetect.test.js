@@ -336,12 +336,14 @@ describe('pr detector', () => {
         const errors = t.mock.method(console, 'error', () => { });
         const prevLog = process.env.PROMPTARGS_LOG;
         process.env.PROMPTARGS_LOG = 'json';
+        const prevTimeout = process.env.PROMPTARGS_GH_TIMEOUT_MS;
+        process.env.PROMPTARGS_GH_TIMEOUT_MS = '250';
         const prevPath = process.env.PATH;
         process.env.PATH = `${shim}${delimiter}${prevPath ?? ''}`;
         try {
             const start = Date.now();
             assert.strictEqual(autodetect('pr'), undefined);
-            assert.ok(Date.now() - start < 7500, 'pr detector must give up before the shim finishes');
+            assert.ok(Date.now() - start < 2000, 'pr detector must give up before the shim finishes');
             assert.deepStrictEqual(errors.mock.calls.map(c => JSON.parse(c.arguments[0])), [{ event: 'autodetect_failed', status: 'gh', error_class: 'io' }]);
         }
         finally {
@@ -349,6 +351,10 @@ describe('pr detector', () => {
                 delete process.env.PROMPTARGS_LOG;
             else
                 process.env.PROMPTARGS_LOG = prevLog;
+            if (prevTimeout === undefined)
+                delete process.env.PROMPTARGS_GH_TIMEOUT_MS;
+            else
+                process.env.PROMPTARGS_GH_TIMEOUT_MS = prevTimeout;
             process.env.PATH = prevPath;
             rmSync(shim, { recursive: true, force: true });
         }
