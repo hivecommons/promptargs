@@ -318,18 +318,40 @@ test('startUI with port 0 accepts every loopback Host carrying the actual bound 
         await closeServer(server);
     }
 });
+// Copies the compiled ui.js plus every local module it transitively imports
+// (and ui.html) into `dir`, deriving the file list from the compiled files'
+// own import statements instead of maintaining it by hand: a hand-written
+// list drifted from ui.ts's import graph twice and reddened unrelated PRs
+// with ERR_MODULE_NOT_FOUND (#586). Names in `omit` are deliberately left
+// out — their absence is what the caller exercises. The package.json marker
+// keeps Node treating the scratch directory as ESM.
+function copyCompiledUI(dir, omit = []) {
+    const excluded = new Set(omit);
+    const compiledDir = dirname(fileURLToPath(import.meta.url));
+    const copied = new Set();
+    const queue = ['ui.js'];
+    while (queue.length > 0) {
+        const name = queue.pop();
+        if (name === undefined || copied.has(name) || excluded.has(name))
+            continue;
+        copied.add(name);
+        const text = readFileSync(join(compiledDir, name), 'utf-8');
+        copyFileSync(join(compiledDir, name), join(dir, name));
+        for (const m of text.matchAll(/from\s+['"]\.\/([^'"]+)['"]/g))
+            queue.push(m[1]);
+    }
+    if (!excluded.has('ui.html')) {
+        copyFileSync(join(compiledDir, 'ui.html'), join(dir, 'ui.html'));
+    }
+    writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
+}
 test('startUI answers 404 for a static route whose backing file is missing', () => {
     // Copy the compiled ui.js (plus its local deps) into a directory
     // without parser.js/iterate.js/mustache.mjs, so requesting a known static
     // route hits the readFileSync catch branch.
-    const __dirnameUi = dirname(fileURLToPath(import.meta.url));
     const dir = mkdtempSync(join(tmpdir(), 'promptargs-ui-static-'));
     try {
-        for (const f of ['ui.js', 'ui.html', 'autodetect.js', 'log.js', 'tool-path.js', 'truncate.js']) {
-            copyFileSync(join(__dirnameUi, f), join(dir, f));
-        }
-        writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
-        // Intentionally omit parser.js/iterate.js/mustache.mjs so the route 404s.
+        copyCompiledUI(dir, ['parser.js', 'iterate.js', 'mustache.mjs']);
         const script = `
       import { get } from 'node:http';
       import(${JSON.stringify(pathToFileURL(join(dir, 'ui.js')).href)})
@@ -524,17 +546,11 @@ test('startUI exits 1 with a port hint when the port is in use', async () => {
     }
 });
 test('startUI exits 1 with a reinstall hint when ui.html is missing', () => {
-    // Copy the compiled module (and its one local dep) somewhere without
+    // Copy the compiled module (plus its local deps) somewhere without
     // ui.html so the readFileSync catch branch runs.
     const dir = mkdtempSync(join(tmpdir(), 'promptargs-ui-test-'));
     try {
-        copyFileSync(join(__dirname, 'ui.js'), join(dir, 'ui.js'));
-        copyFileSync(join(__dirname, 'autodetect.js'), join(dir, 'autodetect.js'));
-        copyFileSync(join(__dirname, 'log.js'), join(dir, 'log.js'));
-        copyFileSync(join(__dirname, 'tool-path.js'), join(dir, 'tool-path.js'));
-        copyFileSync(join(__dirname, 'truncate.js'), join(dir, 'truncate.js'));
-        // Node 18 has no ESM syntax detection; mark the temp dir as ESM.
-        writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
+        copyCompiledUI(dir, ['ui.html']);
         const res = runStartUI(join(dir, 'ui.js'), 0);
         assert.strictEqual(res.status, 1);
         assert.match(res.stderr, /UI file not found\. Reinstall @hivecommons\/promptargs\./);
