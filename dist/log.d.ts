@@ -14,6 +14,7 @@ export interface LogFields {
     total?: number;
 }
 export declare function jsonLogEnabled(env?: NodeJS.ProcessEnv): boolean;
+export declare function warnUnsupportedLogValue(env?: NodeJS.ProcessEnv): void;
 export declare function classifyError(err: unknown): ErrorClass;
 export declare function diag(event: LogEvent, fields: LogFields, legacy?: string): void;
 export declare function logRequest(status: number, startedAt: bigint): void;

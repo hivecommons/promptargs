@@ -1,0 +1,1 @@
+A `PROMPTARGS_LOG` value other than the exact string `json` is no longer ignored silently: promptargs prints one stderr warning naming the ignored value and the only supported value, and the README now states that only `json` enables structured diagnostics. (#562)

@@ -19,7 +19,7 @@ import { renderStatus } from './status.js';
 import { startUI } from './ui.js';
 import { UsageError, assertKnownFlags, assertNoReservedVars, assertNoArgs, parseFlags, parsePort, wantsHelp, SUBCOMMANDS, assertOnlyFlags, isInlineTemplate } from './flags.js';
 import type { Subcommand } from './flags.js';
-import { diag, classifyError } from './log.js';
+import { diag, classifyError, warnUnsupportedLogValue } from './log.js';
 import { doInit, doList, doShow, printEnv } from './commands.js';
 import { sanitizeForTerminal } from './sanitize.js';
 
@@ -96,6 +96,7 @@ function isSubcommand(value: string): value is Subcommand {
 }
 
 async function main() {
+  warnUnsupportedLogValue();
   const args = process.argv.slice(2);
 
   if (args.length === 0 || wantsHelp(args)) {

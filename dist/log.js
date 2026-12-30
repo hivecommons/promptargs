@@ -6,6 +6,15 @@
 export function jsonLogEnabled(env = process.env) {
     return env.PROMPTARGS_LOG === 'json';
 }
+// Warns once when PROMPTARGS_LOG is set to a non-empty value other than the
+// exact string "json", which would otherwise be ignored silently. The value is
+// JSON-quoted so control characters cannot reach the terminal.
+export function warnUnsupportedLogValue(env = process.env) {
+    const value = env.PROMPTARGS_LOG;
+    if (value === undefined || value === '' || value === 'json')
+        return;
+    console.error(`promptargs: PROMPTARGS_LOG=${JSON.stringify(value)} ignored; the only supported value is "json"`);
+}
 export function classifyError(err) {
     const code = err?.code;
     if (code === 'ENOENT')
