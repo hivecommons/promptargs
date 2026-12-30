@@ -1,0 +1,1 @@
+The `gh` auto-detection behind `{{pr}}` is bounded so a stalled `gh` cannot hang startup; `PROMPTARGS_GH_TIMEOUT_MS` now overrides that bound (a positive integer in milliseconds — anything else, or unset, keeps the 5-second default). (#578)

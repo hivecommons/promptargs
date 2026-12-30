@@ -349,6 +349,16 @@ test('wrong-values runbook matches what the CLI does with each value, and is lin
   assert.ok(runbook.includes('glob value skipped') && resolver.includes('glob value skipped'), 'runbook and resolver.ts disagree on the unreadable-directory message');
   const autodetect = readFileSync(join(ROOT, 'src', 'autodetect.ts'), 'utf-8');
   assert.ok(runbook.includes('`autodetect_failed`') && autodetect.includes("'autodetect_failed'"), 'runbook and autodetect.ts disagree on the auto-detection event');
+  const ghTimeout = /DEFAULT_GH_TIMEOUT_MS = ([0-9]+);/.exec(autodetect);
+  assert.ok(ghTimeout, 'autodetect.ts lost its DEFAULT_GH_TIMEOUT_MS constant');
+  assert.ok(
+    runbook.includes(`\`gh\` is given ${Number(ghTimeout[1]) / 1000} seconds`),
+    `wrong-values.md no longer states the gh timeout default of ${Number(ghTimeout[1]) / 1000} seconds`,
+  );
+  assert.ok(
+    runbook.includes('`PROMPTARGS_GH_TIMEOUT_MS`') && autodetect.includes('PROMPTARGS_GH_TIMEOUT_MS'),
+    'runbook and autodetect.ts disagree on the gh timeout override variable',
+  );
   assert.ok(runbook.includes('auto-detection with') && autodetect.includes('auto-detection with'), 'runbook and autodetect.ts disagree on the auto-detection message');
   const toolPath = readFileSync(join(ROOT, 'src', 'tool-path.ts'), 'utf-8');
   assert.ok(runbook.includes('`tool_unstartable`') && toolPath.includes("'tool_unstartable'"), 'runbook and tool-path.ts disagree on the unstartable-tool event');

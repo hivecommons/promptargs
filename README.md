@@ -485,6 +485,8 @@ All runtime diagnostics are human-readable console output (CLI status/errors, UI
 
 If observability is ever added in the future, it will be explicit opt-in, bounded to local diagnostics, and will exclude environment values, template/prompt content, file paths, diffs, and user identifiers. No network exporter will be added unless you explicitly configure a backend yourself.
 
+**gh auto-detection timeout:** `{{pr}}` runs `gh pr view`, the only network call on the startup path, under a timeout so a stalled `gh` (hung proxy, expired auth) cannot hang startup: `gh` is given 5 seconds. Set `PROMPTARGS_GH_TIMEOUT_MS` to a positive integer in milliseconds to change the bound; when it is unset or holds anything else, the 5-second default applies. There is no upper bound — a value above the default is your own choice to wait longer — and the timeout never applies to the `git` detectors.
+
 ---
 
 ## Use as a Library

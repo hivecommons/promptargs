@@ -7,7 +7,18 @@ import { runTool } from './tool-path.js';
 
 // gh is the only network call on the UI startup path; bound it so a stalled gh
 // (hung proxy, expired auth) cannot hang startup.
-const GH_TIMEOUT_MS = 5000;
+const DEFAULT_GH_TIMEOUT_MS = 5000;
+
+// PROMPTARGS_GH_TIMEOUT_MS overrides the bound (documented in the README and
+// the wrong-values runbook); anything that is not a positive integer falls
+// back to the default. There is no upper bound: setting one is the operator's
+// deliberate choice to wait longer than the default startup-hang guard.
+export function ghTimeoutMs(): number {
+  const raw = process.env.PROMPTARGS_GH_TIMEOUT_MS;
+  if (raw === undefined || !/^[0-9]+$/.test(raw)) return DEFAULT_GH_TIMEOUT_MS;
+  const n = Number(raw);
+  return Number.isSafeInteger(n) && n > 0 ? n : DEFAULT_GH_TIMEOUT_MS;
+}
 
 // The default 1 MiB maxBuffer makes `git diff` on a large staged change
 // throw ENOBUFS, which the catch below turns into a silent "nothing detected"
@@ -65,7 +76,7 @@ const DETECTORS: Record<string, () => string | undefined> = {
   diff: () => git(...DIFF_ARGS, '--staged') || git(...DIFF_ARGS),
   pr: () => {
     try {
-      const out = runTool('gh', ['pr', 'view', '--json', 'number', '--jq', '.number'], { timeout: GH_TIMEOUT_MS })?.trim();
+      const out = runTool('gh', ['pr', 'view', '--json', 'number', '--jq', '.number'], { timeout: ghTimeoutMs() })?.trim();
       return out || undefined;
     } catch (err) {
       reportFailure('gh', err);

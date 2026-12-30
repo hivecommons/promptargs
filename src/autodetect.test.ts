@@ -4,7 +4,7 @@ import { execFileSync, execSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, delimiter } from 'node:path';
 import { tmpdir } from 'node:os';
-import { autodetect, autodetectAll, isSensitiveEnvName, isSensitiveEnvValue, AUTODETECT_VARS } from './autodetect.js';
+import { autodetect, autodetectAll, ghTimeoutMs, isSensitiveEnvName, isSensitiveEnvValue, AUTODETECT_VARS } from './autodetect.js';
 
 // git-backed detectors read the process cwd, so run them inside a scratch
 // repo with a known origin remote (each test file is its own process).
@@ -152,6 +152,62 @@ describe('git detectors', () => {
       execSync('git rm -q --cached big.txt', { stdio: 'pipe', timeout: 10_000 });
       rmSync(join(repo, 'big.txt'), { force: true });
     }
+  });
+});
+
+describe('ghTimeoutMs', () => {
+  // ghTimeoutMs is read at call time, so each case only sets the env var.
+  const DEFAULT = 5000;
+  const cases: Array<[string | undefined, number]> = [
+    // Unset and empty fall back.
+    [undefined, DEFAULT],
+    ['', DEFAULT],
+    // Not digits-only: whitespace, sign, decimal, exponent, hex, text.
+    [' ', DEFAULT],
+    ['250 ', DEFAULT],
+    [' 250', DEFAULT],
+    ['+250', DEFAULT],
+    ['-250', DEFAULT],
+    ['1.5', DEFAULT],
+    ['1e5', DEFAULT],
+    ['0x10', DEFAULT],
+    ['abc', DEFAULT],
+    // Digits-only but not a positive safe integer.
+    ['0', DEFAULT],
+    ['000', DEFAULT],
+    ['9007199254740993', DEFAULT], // 2^53 + 1, past Number.MAX_SAFE_INTEGER
+    ['99999999999999999999', DEFAULT],
+    // Valid overrides, including the extremes that must pass through.
+    ['1', 1],
+    ['250', 250],
+    ['0005000', DEFAULT],
+    ['9007199254740991', 9007199254740991], // Number.MAX_SAFE_INTEGER
+  ];
+
+  it('accepts a positive integer and falls back to the default otherwise', () => {
+    const prev = process.env.PROMPTARGS_GH_TIMEOUT_MS;
+    try {
+      for (const [raw, expected] of cases) {
+        if (raw === undefined) delete process.env.PROMPTARGS_GH_TIMEOUT_MS;
+        else process.env.PROMPTARGS_GH_TIMEOUT_MS = raw;
+        assert.strictEqual(ghTimeoutMs(), expected, `PROMPTARGS_GH_TIMEOUT_MS=${String(raw)}`);
+      }
+    } finally {
+      if (prev === undefined) delete process.env.PROMPTARGS_GH_TIMEOUT_MS;
+      else process.env.PROMPTARGS_GH_TIMEOUT_MS = prev;
+    }
+  });
+
+  it('README documents the override and its default', () => {
+    const readme = readFileSync(join(prevCwd, 'README.md'), 'utf-8');
+    assert.ok(
+      readme.includes('`PROMPTARGS_GH_TIMEOUT_MS`'),
+      'README does not document PROMPTARGS_GH_TIMEOUT_MS',
+    );
+    assert.ok(
+      readme.includes('`gh` is given 5 seconds'),
+      'README does not state the 5-second gh timeout default',
+    );
   });
 });
 
@@ -351,12 +407,14 @@ describe('pr detector', () => {
     const errors = t.mock.method(console, 'error', () => {});
     const prevLog = process.env.PROMPTARGS_LOG;
     process.env.PROMPTARGS_LOG = 'json';
+    const prevTimeout = process.env.PROMPTARGS_GH_TIMEOUT_MS;
+    process.env.PROMPTARGS_GH_TIMEOUT_MS = '250';
     const prevPath = process.env.PATH;
     process.env.PATH = `${shim}${delimiter}${prevPath ?? ''}`;
     try {
       const start = Date.now();
       assert.strictEqual(autodetect('pr'), undefined);
-      assert.ok(Date.now() - start < 7500, 'pr detector must give up before the shim finishes');
+      assert.ok(Date.now() - start < 2000, 'pr detector must give up before the shim finishes');
       assert.deepStrictEqual(
         errors.mock.calls.map(c => JSON.parse(c.arguments[0] as string)),
         [{ event: 'autodetect_failed', status: 'gh', error_class: 'io' }],
@@ -364,6 +422,8 @@ describe('pr detector', () => {
     } finally {
       if (prevLog === undefined) delete process.env.PROMPTARGS_LOG;
       else process.env.PROMPTARGS_LOG = prevLog;
+      if (prevTimeout === undefined) delete process.env.PROMPTARGS_GH_TIMEOUT_MS;
+      else process.env.PROMPTARGS_GH_TIMEOUT_MS = prevTimeout;
       process.env.PATH = prevPath;
       rmSync(shim, { recursive: true, force: true });
     }
