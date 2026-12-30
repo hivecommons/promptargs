@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -71,12 +71,12 @@ function workflowDispatchInputs(file: string): Map<string, boolean> {
   return inputs;
 }
 
-test('CONTRIBUTING.md links both runbooks and they exist', () => {
-  const contributing = readFileSync(join(ROOT, 'CONTRIBUTING.md'), 'utf-8');
-  for (const file of ['release-rollback.md', 'incident-response.md']) {
-    assert.ok(contributing.includes(`runbooks/${file}`), `CONTRIBUTING.md no longer points at runbooks/${file}`);
-    assert.ok(existsSync(join(RUNBOOKS, file)), `runbooks/${file} is missing`);
-  }
+test('CONTRIBUTING.md and runbooks/README.md link every runbook, and only runbooks that exist', () => {
+  const runbooks = readdirSync(RUNBOOKS).filter((f) => f.endsWith('.md') && f !== 'README.md').sort();
+  const linked = (path: string, link: RegExp) =>
+    [...new Set([...readFileSync(path, 'utf-8').matchAll(link)].map((x) => x[1]))].sort();
+  assert.deepStrictEqual(linked(join(ROOT, 'CONTRIBUTING.md'), /\]\(runbooks\/([a-z-]+\.md)\)/g), runbooks);
+  assert.deepStrictEqual(linked(join(RUNBOOKS, 'README.md'), /\]\(([a-z-]+\.md)\)/g), runbooks);
 });
 
 test('incident runbook names the diagnostics switch exactly as log.ts reads it', () => {

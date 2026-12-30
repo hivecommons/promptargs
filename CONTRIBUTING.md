@@ -83,6 +83,8 @@ If a user reports `Template "<name>" not found.` or a template missing from `pro
 
 If a run succeeds but has wrong values or the wrong number of runs, see [runbooks/wrong-values.md](runbooks/wrong-values.md).
 
+If the mutation nightly failed or timed out, or its `Mutation nightly failed` tracking issue is open, see [runbooks/mutation-nightly-failed.md](runbooks/mutation-nightly-failed.md).
+
 ## Pull requests
 
 - Work on a feature branch; do not push directly to `main`.
