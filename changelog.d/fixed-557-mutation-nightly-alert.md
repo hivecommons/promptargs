@@ -1,0 +1,1 @@
+The mutation nightly now opens a tracking issue when it fails or times out and closes it on the next green run, its step budget is raised toward the 360-minute job cap, and `runbooks/mutation-nightly-failed.md` documents the response. (#557)
