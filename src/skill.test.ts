@@ -285,7 +285,7 @@ test('the slash-command skill files document the SKILL.md pitfalls', () => {
   const readme = readFileSync(README, 'utf-8');
   const files = [...readme.matchAll(/https:\/\/raw\.githubusercontent\.com\/hivecommons\/promptargs\/main\/(\S+)/g)]
     .map((m) => join(ROOT, m[1]));
-  for (const f of [SKILL_FILE, ...files]) {
+  for (const f of [SKILL_FILE, ...files, join(ROOT, '.github', 'copilot-instructions.md')]) {
     const content = readFileSync(f, 'utf-8');
     assert.ok(
       content.includes('Missing value for {{name}}'),
