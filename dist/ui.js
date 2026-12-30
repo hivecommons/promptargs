@@ -241,7 +241,7 @@ export function startUI(port = DEFAULT_PORT, options = {}) {
                         options.onBrowserOpenSettled?.();
                     });
                 });
-            }, OPEN_DELAY_MS);
+            }, options.openDelayMs ?? OPEN_DELAY_MS);
         }
     });
     const reportRejectedTotals = () => {

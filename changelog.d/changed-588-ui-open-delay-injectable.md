@@ -1,0 +1,1 @@
+`startUI` now accepts an optional `openDelayMs` option so callers can opt out of the fixed 500 ms pre-open delay; the default `promptargs ui` behaviour is unchanged, and the browser-open tests pass `openDelayMs: 0` to stop paying ~3.5 s of pure waiting per suite run. (#588)
