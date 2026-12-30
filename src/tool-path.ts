@@ -7,6 +7,7 @@
 import { execFileSync } from 'node:child_process';
 import { accessSync, constants, statSync } from 'node:fs';
 import { posix, win32 } from 'node:path';
+import { diag } from './log.js';
 
 const WINDOWS = 'win32';
 
@@ -204,9 +205,24 @@ export interface RunToolContext extends ToolContext {
 const defaultExec: ExecFile = (file, args, options) =>
   execFileSync(file, args, { ...options, encoding: 'utf8' });
 
+const reportedUnstartable = new Set<string>();
+
+// The tool was found but cannot be started (an unsafe batch shim path or no
+// command interpreter), which is not the same as "not installed". Said once
+// per tool; only the tool name is logged, never a path or argument.
+function reportUnstartable(name: string): void {
+  if (reportedUnstartable.has(name)) return;
+  reportedUnstartable.add(name);
+  diag(
+    'tool_unstartable',
+    { status: name, error_class: 'unknown' },
+    `promptargs: ${name} was found but cannot be started; auto-detected values from it will be missing`,
+  );
+}
+
 /**
  * Runs `name` with `args` (no shell) and returns its stdout, or undefined
- * when the tool is not installed. Throws what execFileSync throws when the
+ * when the tool is not installed or cannot be started (reported once). Throws what execFileSync throws when the
  * tool runs and fails.
  */
 export function runTool(name: string, args: readonly string[], options: RunToolOptions = {}, context: RunToolContext = {}): string | undefined {
@@ -214,7 +230,10 @@ export function runTool(name: string, args: readonly string[], options: RunToolO
   const file = (context.find ?? findTool)(name);
   if (file === undefined) return undefined;
   const invocation = buildInvocation(file, args, { ...context, platform });
-  if (invocation === undefined) return undefined;
+  if (invocation === undefined) {
+    reportUnstartable(name);
+    return undefined;
+  }
   const exec = context.exec ?? defaultExec;
   return exec(invocation.file, invocation.args, {
     stdio: ['pipe', 'pipe', 'pipe'],

@@ -152,10 +152,44 @@ test('buildInvocation runs a batch file through an absolute command interpreter'
     // No absolute interpreter to be found.
     assert.strictEqual(buildInvocation('C:\\x\\git.cmd', ['status'], { platform: 'win32', env: { Path: '.' }, isExecutable: () => false }), undefined);
 });
-test('runTool reports a missing tool as undefined without starting anything', () => {
+test('runTool reports a missing or unstartable tool as undefined without starting anything', t => {
     const exec = () => assert.fail('nothing should be started');
     assert.strictEqual(runTool('git', ['status'], {}, { find: () => undefined, exec }), undefined);
-    assert.strictEqual(runTool('git', ['a b'], {}, { platform: 'win32', env: {}, isExecutable: () => false, find: () => 'C:\\x\\git.cmd', exec }), undefined);
+    // Found, but the arguments cannot travel through a batch shim: not missing,
+    // so the tool_unstartable diagnostic fires (once, naming only the tool).
+    const errors = t.mock.method(console, 'error', () => { });
+    const prevLog = process.env.PROMPTARGS_LOG;
+    process.env.PROMPTARGS_LOG = 'json';
+    try {
+        assert.strictEqual(runTool('git', ['a b'], {}, { platform: 'win32', env: {}, isExecutable: () => false, find: () => 'C:\\x\\git.cmd', exec }), undefined);
+    }
+    finally {
+        if (prevLog === undefined)
+            delete process.env.PROMPTARGS_LOG;
+        else
+            process.env.PROMPTARGS_LOG = prevLog;
+    }
+    assert.deepStrictEqual(errors.mock.calls.map(c => JSON.parse(c.arguments[0])), [{ event: 'tool_unstartable', status: 'git', error_class: 'unknown' }]);
+});
+test('runTool reports a found but unstartable tool once, with only its name', () => {
+    const lines = [];
+    const origError = console.error;
+    const origLog = process.env.PROMPTARGS_LOG;
+    console.error = (msg) => { lines.push(String(msg)); };
+    process.env.PROMPTARGS_LOG = 'json';
+    try {
+        const context = { platform: 'win32', env: {}, isExecutable: () => false, find: () => 'C:\\%TOOLS%\\gh.cmd', exec: () => assert.fail('nothing should be started') };
+        assert.strictEqual(runTool('gh', ['pr', 'view'], {}, context), undefined);
+        assert.strictEqual(runTool('gh', ['pr', 'view'], {}, context), undefined);
+    }
+    finally {
+        console.error = origError;
+        if (origLog === undefined)
+            delete process.env.PROMPTARGS_LOG;
+        else
+            process.env.PROMPTARGS_LOG = origLog;
+    }
+    assert.deepStrictEqual(lines.map(l => JSON.parse(l)), [{ event: 'tool_unstartable', status: 'gh', error_class: 'unknown' }]);
 });
 test('runTool passes the absolute path, the argument array and the options through', () => {
     const calls = [];
