@@ -1,6 +1,6 @@
 import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert';
-import { classifyError, diag, jsonLogEnabled, logRequest } from './log.js';
+import { classifyError, diag, jsonLogEnabled, logRequest, warnUnsupportedLogValue } from './log.js';
 import { UsageError } from './flags.js';
 
 const original = process.env.PROMPTARGS_LOG;
@@ -23,6 +23,24 @@ describe('jsonLogEnabled', () => {
     assert.strictEqual(jsonLogEnabled({}), false);
     assert.strictEqual(jsonLogEnabled({ PROMPTARGS_LOG: 'text' }), false);
     assert.strictEqual(jsonLogEnabled({ PROMPTARGS_LOG: 'json' }), true);
+  });
+});
+
+describe('warnUnsupportedLogValue', () => {
+  it('warns once, naming the ignored value and the only supported value', () => {
+    for (const value of ['JSON', '1', 'true', 'json ', 'text']) {
+      const lines = capture();
+      warnUnsupportedLogValue({ PROMPTARGS_LOG: value });
+      assert.deepStrictEqual(lines, [`promptargs: PROMPTARGS_LOG=${JSON.stringify(value)} ignored; the only supported value is "json"`]);
+    }
+  });
+
+  it('stays silent when unset, empty or exactly json', () => {
+    const lines = capture();
+    warnUnsupportedLogValue({});
+    warnUnsupportedLogValue({ PROMPTARGS_LOG: '' });
+    warnUnsupportedLogValue({ PROMPTARGS_LOG: 'json' });
+    assert.deepStrictEqual(lines, []);
   });
 });
 

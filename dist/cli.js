@@ -15,7 +15,7 @@ import { resolve } from './resolver.js';
 import { renderStatus } from './status.js';
 import { startUI } from './ui.js';
 import { UsageError, assertKnownFlags, assertNoReservedVars, assertNoArgs, parseFlags, parsePort, wantsHelp, SUBCOMMANDS, assertOnlyFlags, isInlineTemplate } from './flags.js';
-import { diag, classifyError } from './log.js';
+import { diag, classifyError, warnUnsupportedLogValue } from './log.js';
 import { doInit, doList, doShow, printEnv } from './commands.js';
 import { sanitizeForTerminal } from './sanitize.js';
 const HELP = `
@@ -86,6 +86,7 @@ function isSubcommand(value) {
     return SUBCOMMANDS.has(value);
 }
 async function main() {
+    warnUnsupportedLogValue();
     const args = process.argv.slice(2);
     if (args.length === 0 || wantsHelp(args)) {
         console.log(HELP);
