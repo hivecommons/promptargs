@@ -266,8 +266,9 @@ export function startUI(port = DEFAULT_PORT, options: StartUIOptions = {}): Serv
           exec(command, options, err => {
             if (!err) return;
             // Through a shell, a missing opener surfaces as exit status 127 rather than ENOENT.
-            const why = (err.code as unknown) === 127 ? 'not found' : String(err.code ?? err.message);
-            diag('ui_browser_open_failed', { error_class: classifyError(err) },
+            const missing = (err.code as unknown) === 127;
+            const why = missing ? 'not found' : String(err.code ?? err.message);
+            diag('ui_browser_open_failed', { error_class: missing ? 'not_found' : classifyError(err) },
               `promptargs: could not open a browser (${cmd}: ${why}); open ${url} manually`);
           });
         });

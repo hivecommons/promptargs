@@ -686,6 +686,40 @@ test('missing opener logs a hint', { skip: process.platform === 'win32' && 'POSI
     const port = res.stdout.match(/promptargs builder running at http:\/\/localhost:(\d+)/)?.[1];
     assert.ok(port, `no bound port in stdout: ${res.stdout}`);
     assert.match(res.stderr, new RegExp(`promptargs: could not open a browser \\(.+\\); open http://localhost:${port}/\\?t=[0-9a-f]{32} manually`));
+    const json = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+        encoding: 'utf-8',
+        timeout: 15000,
+        env: { ...process.env, PATH: '/nonexistent', PROMPTARGS_LOG: 'json' },
+    });
+    assert.strictEqual(json.status, 0, json.stderr);
+    assert.ok(json.stderr.split('\n').includes('{"event":"ui_browser_open_failed","error_class":"not_found"}'), json.stderr);
+});
+test('an opener that runs but fails is not classified as missing', { skip: process.platform === 'win32' && 'shell-script shims do not run on Windows' }, () => {
+    const shimDir = mkdtempSync(join(tmpdir(), 'promptargs-open-fail-'));
+    try {
+        for (const cmd of ['open', 'xdg-open']) {
+            const shim = join(shimDir, cmd);
+            writeFileSync(shim, '#!/bin/sh\nexit 3\n');
+            chmodSync(shim, 0o755);
+        }
+        const script = `
+      import(${JSON.stringify(pathToFileURL(join(__dirname, 'ui.js')).href)})
+        .then(m => {
+          const server = m.startUI(0);
+          setTimeout(() => server.close(() => process.exit(0)), 900);
+        });
+    `;
+        const res = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+            encoding: 'utf-8',
+            timeout: 15000,
+            env: { ...process.env, PATH: shimDir, PROMPTARGS_LOG: 'json' },
+        });
+        assert.strictEqual(res.status, 0, res.stderr);
+        assert.ok(res.stderr.split('\n').includes('{"event":"ui_browser_open_failed","error_class":"unknown"}'), res.stderr);
+    }
+    finally {
+        rmSync(shimDir, { recursive: true, force: true });
+    }
 });
 test('startUI reports EACCES cleanly instead of crashing', async (t) => {
     // Only run where binding port 1 really fails with EACCES; containers with

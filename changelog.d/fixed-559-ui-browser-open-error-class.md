@@ -1,0 +1,1 @@
+- `promptargs ui` now reports `error_class` `not_found` instead of `unknown` in the `ui_browser_open_failed` event under `PROMPTARGS_LOG=json` when the browser opener (for example `xdg-open`) is not installed; default output is unchanged. (#559)
