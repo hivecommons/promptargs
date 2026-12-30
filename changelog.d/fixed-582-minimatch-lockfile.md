@@ -1,0 +1,1 @@
+Development dependencies: the lockfile no longer resolves `minimatch` 11.0.10 (GHSA-p9q2-3w37-w9wr, ReDoS-class CPU exhaustion; fixed in 11.0.25) — it now resolves 11.0.31, and the `@stryker-mutator/core` override floor is raised to `^11.0.25` so a lockfile regeneration cannot reintroduce the vulnerable range. The published package is unaffected (dev dependency only). (#582)

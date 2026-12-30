@@ -80,8 +80,8 @@ function atLeast(actual, minimum) {
 
 test('stryker subtree overrides keep minimatch and qs on patched releases', () => {
   const stryker = pkg.overrides?.['@stryker-mutator/core'] ?? {};
-  assert.equal(stryker.minimatch, '^11.0.1', 'override @stryker-mutator/core > minimatch to ^11.0.1 (GHSA-g3hv-75wg-m249)');
+  assert.equal(stryker.minimatch, '^11.0.25', 'override @stryker-mutator/core > minimatch to ^11.0.25 (GHSA-p9q2-3w37-w9wr; the old ^11.0.1 floor of GHSA-g3hv-75wg-m249 no longer clears it)');
   assert.equal(stryker['typed-rest-client']?.qs, '^6.17.1', 'override @stryker-mutator/core > typed-rest-client > qs to ^6.17.1');
-  assert.ok(atLeast(lock.packages['node_modules/minimatch'].version, '11.0.1'), 'lockfile must resolve minimatch >= 11.0.1');
+  assert.ok(atLeast(lock.packages['node_modules/minimatch'].version, '11.0.25'), 'lockfile must resolve minimatch >= 11.0.25');
   assert.ok(atLeast(lock.packages['node_modules/qs'].version, '6.17.1'), 'lockfile must resolve qs >= 6.17.1');
 });
