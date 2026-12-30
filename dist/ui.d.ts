@@ -11,6 +11,13 @@ export interface StartUIOptions {
     openBrowser?: boolean;
     /** Called once the browser-open attempt has settled (opener exited or failed to run). */
     onBrowserOpenSettled?: () => void;
+    /**
+     * Milliseconds to wait between the server listening and attempting the
+     * browser open, so the terminal has printed the URL first. Defaults to
+     * OPEN_DELAY_MS (500); tests pass 0 so spawned children settle on the
+     * opener exec instead of the delay (#588).
+     */
+    openDelayMs?: number;
 }
 export declare function buildUIHtml(rawHtml: string, envVars: EnvData): string;
 export declare const UI_TOKEN_PARAM = "t";

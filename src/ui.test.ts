@@ -663,10 +663,12 @@ test('a signal is left to the caller that listens for it, and close reports the 
 test('startUI schedules a browser open by default', () => {
   // openBrowser defaults to true; run in a child with an empty PATH so the
   // platform open command is a harmless shell failure, never a real browser.
+  // openDelayMs: 0 skips the production pre-open delay so the child settles
+  // on the opener failure itself instead of the 500 ms wait (#588).
   const script = `
     import(${JSON.stringify(pathToFileURL(join(__dirname, 'ui.js')).href)})
       .then(m => {
-        const server = m.startUI(0, { onBrowserOpenSettled: () => server.close(() => process.exit(0)) });
+        const server = m.startUI(0, { openDelayMs: 0, onBrowserOpenSettled: () => server.close(() => process.exit(0)) });
       });
   `;
   const res = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
@@ -676,6 +678,61 @@ test('startUI schedules a browser open by default', () => {
   });
   assert.strictEqual(res.status, 0);
   assert.match(res.stdout, /promptargs builder running at http:\/\/localhost:\d+/);
+});
+
+test('the pre-open delay honours openDelayMs and keeps its 500 ms default', () => {
+  // The delay exists so the terminal prints the URL before the browser takes
+  // focus; the browser-open tests opt out of it with openDelayMs: 0 (#588).
+  // Patch setTimeout in each child to record every delay it schedules, so
+  // both halves are pinned without wall-clock timing: the injected 0 reaches
+  // the open timer, and omitting the option still schedules the 500 ms
+  // default. The default child exits once listening, before its timer fires,
+  // so it does not pay the delay it asserts.
+  const patched = `
+    const delays = [];
+    const realSetTimeout = setTimeout;
+    globalThis.setTimeout = (fn, ms, ...rest) => {
+      delays.push(ms);
+      return realSetTimeout(fn, ms, ...rest);
+    };
+  `;
+  const run = (body: string) => spawnSync(process.execPath, ['--input-type=module', '-e', `
+    ${patched}
+    import(${JSON.stringify(pathToFileURL(join(__dirname, 'ui.js')).href)})
+      .then(m => {
+        ${body}
+      });
+  `], {
+    encoding: 'utf-8',
+    timeout: 15000,
+    env: { ...process.env, PATH: '' },
+  });
+  const recordedDelays = (res: { status: number | null; stdout: string; stderr: string }, label: string) => {
+    assert.strictEqual(res.status, 0, `${label}: ${res.stderr}`);
+    const raw = res.stdout.match(/delays=(\[[^\n]*\])/)?.[1];
+    assert.ok(raw, `${label}: no delays recorded in stdout: ${res.stdout}`);
+    return JSON.parse(raw) as number[];
+  };
+
+  const injected = run(`
+    const server = m.startUI(0, { openDelayMs: 0, onBrowserOpenSettled: () => {
+      console.log('delays=' + JSON.stringify(delays));
+      server.close(() => process.exit(0));
+    } });
+  `);
+  const injectedDelays = recordedDelays(injected, 'openDelayMs: 0');
+  assert.ok(injectedDelays.includes(0), `openDelayMs: 0 should schedule a 0 ms open timer: ${JSON.stringify(injectedDelays)}`);
+  assert.ok(!injectedDelays.includes(500), `openDelayMs: 0 should not keep the 500 ms default: ${JSON.stringify(injectedDelays)}`);
+
+  const defaulted = run(`
+    const server = m.startUI(0, {});
+    server.once('listening', () => {
+      console.log('delays=' + JSON.stringify(delays));
+      server.close(() => process.exit(0));
+    });
+  `);
+  const defaultDelays = recordedDelays(defaulted, 'default');
+  assert.ok(defaultDelays.includes(500), `omitting openDelayMs should keep the 500 ms default: ${JSON.stringify(defaultDelays)}`);
 });
 
 test('browser open picks the right command for each platform', { skip: process.platform === 'win32' && 'shell-script shims do not run on Windows' }, () => {
@@ -704,7 +761,7 @@ test('browser open picks the right command for each platform', { skip: process.p
         Object.defineProperty(process, 'platform', { value: ${JSON.stringify(platform)} });
         import(${JSON.stringify(pathToFileURL(join(__dirname, 'ui.js')).href)})
           .then(m => {
-            const server = m.startUI(0, { onBrowserOpenSettled: () => server.close(() => process.exit(0)) });
+            const server = m.startUI(0, { openDelayMs: 0, onBrowserOpenSettled: () => server.close(() => process.exit(0)) });
           });
       `;
       const res = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
@@ -735,7 +792,7 @@ test('missing opener logs a hint', { skip: process.platform === 'win32' && 'POSI
   const script = `
     import(${JSON.stringify(pathToFileURL(join(__dirname, 'ui.js')).href)})
       .then(m => {
-        const server = m.startUI(0, { onBrowserOpenSettled: () => server.close(() => process.exit(0)) });
+        const server = m.startUI(0, { openDelayMs: 0, onBrowserOpenSettled: () => server.close(() => process.exit(0)) });
       });
   `;
   const res = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
@@ -768,7 +825,7 @@ test('an opener that runs but fails is not classified as missing', { skip: proce
     const script = `
       import(${JSON.stringify(pathToFileURL(join(__dirname, 'ui.js')).href)})
         .then(m => {
-          const server = m.startUI(0, { onBrowserOpenSettled: () => server.close(() => process.exit(0)) });
+          const server = m.startUI(0, { openDelayMs: 0, onBrowserOpenSettled: () => server.close(() => process.exit(0)) });
         });
     `;
     const res = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
