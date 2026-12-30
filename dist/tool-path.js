@@ -176,7 +176,7 @@ function reportUnstartable(name) {
 }
 /**
  * Runs `name` with `args` (no shell) and returns its stdout, or undefined
- * when the tool is not installed. Throws what execFileSync throws when the
+ * when the tool is not installed or cannot be started (reported once). Throws what execFileSync throws when the
  * tool runs and fails.
  */
 export function runTool(name, args, options = {}, context = {}) {

@@ -56,7 +56,7 @@ export interface RunToolContext extends ToolContext {
 }
 /**
  * Runs `name` with `args` (no shell) and returns its stdout, or undefined
- * when the tool is not installed. Throws what execFileSync throws when the
+ * when the tool is not installed or cannot be started (reported once). Throws what execFileSync throws when the
  * tool runs and fails.
  */
 export declare function runTool(name: string, args: readonly string[], options?: RunToolOptions, context?: RunToolContext): string | undefined;
