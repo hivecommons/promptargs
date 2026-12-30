@@ -62,7 +62,7 @@ Output and support modules:
 Around `src/`:
 
 - `scripts/run-tests.mjs` runs the compiled tests from `dist/` plus the `scripts/*.test.mjs` suites; `scripts/release-notes.mjs` renders `changelog.d/` fragments into release notes.
-- `examples/` holds the starter templates that `promptargs init` writes.
+- `promptargs init` writes the starter templates embedded as inline constants in `src/commands.ts` (`EXAMPLE_REVIEW`, `EXAMPLE_EXPLAIN`, `EXAMPLE_FIX`); it does not read `examples/`. To change what `init` ships, edit those constants. `examples/` holds human-readable copies of those three templates, kept identical by `src/examples.test.ts`, plus `translate.md`, an extra sample that `init` does not write.
 - `runbooks/` holds the operator runbooks (see Releases below); `skills/promptargs/` holds the packaged agent skill.
 
 Claims in the README, `SKILL.md`, the runbooks and this file are pinned by drift tests in `src/*.test.ts` and `scripts/*.test.mjs` — they assert that documented flag and subcommand names, emitted log events, linked runbooks and tarball contents match the code. When you change documented behaviour, expect to update the matching test too; that is the convention, not an accident.
