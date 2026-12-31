@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { jsonLogEnabled } from './log.js';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..');
@@ -360,12 +360,48 @@ test('wrong-values runbook covers git and gh reachable only through a relative P
         for (const tool of ['git', 'gh']) {
             writeFileSync(join(dir, 'rel', tool), '#!/bin/sh\necho https://example.com/acme/widget\n', { mode: 0o755 });
         }
+        const blanks = ['branch', 'repo', 'org', 'diff', 'user', 'pr'];
+        for (const blank of blanks) {
+            assert.ok(symptom.includes(`\`{{${blank}}}\``), `the row does not name {{${blank}}}`);
+        }
+        // All six blanks share one property of tool-path.ts — git and gh are
+        // resolved only through absolute PATH entries — so prove it for every
+        // blank in a single child that imports autodetect and maps over the
+        // names (the pattern src/tool-path.test.ts already uses). Spawning the
+        // CLI once per blank, 12 serial spawns, made this the slowest test in
+        // the suite on process startup alone (#601).
+        const script = `
+      const { autodetect } = await import(${JSON.stringify(pathToFileURL(join(__dirname, 'autodetect.js')).href)});
+      const names = ${JSON.stringify(blanks)};
+      const variants = { relative: 'rel', absolute: ${JSON.stringify(join(dir, 'rel'))} };
+      const out = {};
+      for (const [variant, path] of Object.entries(variants)) {
+        process.env.PATH = path;
+        out[variant] = names.map(name => autodetect(name) ?? null);
+      }
+      console.log(JSON.stringify(out));
+    `;
+        const child = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+            cwd: dir, encoding: 'utf-8', timeout: 30_000,
+            env: { HOME: dir, PATH: 'rel', PROMPTARGS_LOG: 'json' },
+        });
+        assert.strictEqual(child.status, 0, child.stderr);
+        assert.strictEqual(child.stderr, '', 'auto-detection is no longer silent when git and gh are only reachable through a relative PATH entry; the runbook row is now wrong');
+        const detected = JSON.parse(child.stdout);
+        for (const value of detected.relative) {
+            assert.strictEqual(value, null, 'a blank was detected through a relative PATH entry; the runbook row is now wrong');
+        }
+        for (const value of detected.absolute) {
+            assert.notStrictEqual(value, null, 'a blank was not detected through an absolute PATH entry');
+        }
+        // The row's CLI-boundary claims — exit 0, the default on stdout, nothing
+        // on stderr — stay proven per tool with one real CLI spawn per PATH
+        // variant: {{branch}} is git-backed, {{pr}} is gh-backed.
         const run = (blank, path) => spawnSync(process.execPath, [CLI, `{{${blank}=fallback}}`], {
             cwd: dir, encoding: 'utf-8', timeout: 30_000,
             env: { HOME: dir, PATH: path, PROMPTARGS_LOG: 'json' },
         });
-        for (const blank of ['branch', 'repo', 'org', 'diff', 'user', 'pr']) {
-            assert.ok(symptom.includes(`\`{{${blank}}}\``), `the row does not name {{${blank}}}`);
+        for (const blank of ['branch', 'pr']) {
             const relative = run(blank, 'rel');
             assert.strictEqual(relative.status, 0, relative.stderr);
             assert.strictEqual(relative.stdout.trim(), 'fallback', `{{${blank}}} was detected through a relative PATH entry; the runbook row is now wrong`);
