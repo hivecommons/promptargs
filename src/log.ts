@@ -25,6 +25,8 @@ export type LogEvent =
 
 export type ErrorClass = 'usage' | 'not_found' | 'io' | 'port_in_use' | 'unknown';
 
+export type AutodetectVar = 'branch' | 'repo' | 'org' | 'diff' | 'pr' | 'user';
+
 export interface LogFields {
   status?: number | string;
   duration_ms?: number;
@@ -32,6 +34,7 @@ export interface LogFields {
   count?: number;
   current?: number;
   total?: number;
+  var?: AutodetectVar;
 }
 
 export function jsonLogEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -64,7 +67,7 @@ export function diag(event: LogEvent, fields: LogFields, legacy?: string): void 
     return;
   }
   const line: Record<string, unknown> = { event };
-  for (const key of ['status', 'duration_ms', 'error_class', 'count', 'current', 'total'] as const) {
+  for (const key of ['status', 'duration_ms', 'error_class', 'count', 'current', 'total', 'var'] as const) {
     if (fields[key] !== undefined) line[key] = fields[key];
   }
   console.error(JSON.stringify(line));

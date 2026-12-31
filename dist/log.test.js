@@ -68,8 +68,10 @@ describe('diag', () => {
         process.env.PROMPTARGS_LOG = 'json';
         const lines = capture();
         diag('ui_asset_error', { status: 404, error_class: 'not_found' }, 'legacy');
-        assert.strictEqual(lines.length, 1);
+        diag('autodetect_failed', { status: 'git', error_class: 'io', var: 'branch' }, 'legacy');
+        assert.strictEqual(lines.length, 2);
         assert.deepStrictEqual(JSON.parse(lines[0]), { event: 'ui_asset_error', status: 404, error_class: 'not_found' });
+        assert.deepStrictEqual(JSON.parse(lines[1]), { event: 'autodetect_failed', status: 'git', error_class: 'io', var: 'branch' });
     });
 });
 describe('logRequest', () => {

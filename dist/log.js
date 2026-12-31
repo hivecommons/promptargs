@@ -36,7 +36,7 @@ export function diag(event, fields, legacy) {
         return;
     }
     const line = { event };
-    for (const key of ['status', 'duration_ms', 'error_class', 'count', 'current', 'total']) {
+    for (const key of ['status', 'duration_ms', 'error_class', 'count', 'current', 'total', 'var']) {
         if (fields[key] !== undefined)
             line[key] = fields[key];
     }
