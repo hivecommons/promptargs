@@ -84,7 +84,7 @@ Use `.github/skills/`, `.claude/skills/` or `.agents/skills/` inside a project i
 ```bash
 mkdir -p ~/.claude/commands
 curl -o ~/.claude/commands/promptargs.md \
-  https://raw.githubusercontent.com/hivecommons/promptargs/main/.claude/commands/promptargs.md
+  https://raw.githubusercontent.com/hivecommons/promptargs/v0.11.3/.claude/commands/promptargs.md
 ```
 
 Goose and Bob load a skill only from a `SKILL.md` inside its own folder, so
@@ -94,14 +94,14 @@ these commands save the file as `promptargs/SKILL.md`:
 ```bash
 mkdir -p ~/.config/goose/skills/promptargs
 curl -o ~/.config/goose/skills/promptargs/SKILL.md \
-  https://raw.githubusercontent.com/hivecommons/promptargs/main/.goose/agents/promptargs.md
+  https://raw.githubusercontent.com/hivecommons/promptargs/v0.11.3/.goose/agents/promptargs.md
 ```
 
 **Bob (IBM):**
 ```bash
 mkdir -p ~/.bob/skills/promptargs
 curl -o ~/.bob/skills/promptargs/SKILL.md \
-  https://raw.githubusercontent.com/hivecommons/promptargs/main/.bob/skills/promptargs.md
+  https://raw.githubusercontent.com/hivecommons/promptargs/v0.11.3/.bob/skills/promptargs.md
 ```
 
 ---

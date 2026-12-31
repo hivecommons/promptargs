@@ -229,8 +229,10 @@ test('README install snippets point at skill files that exist in the repository'
   assert.ok(copied, 'README should document copying skills/promptargs');
   assert.ok(existsSync(join(ROOT, copied[1], 'SKILL.md')));
 
-  const rawUrls = [...readme.matchAll(/https:\/\/raw\.githubusercontent\.com\/hivecommons\/promptargs\/main\/(\S+)/g)]
-    .map((m) => m[1]);
+  // Pin to the release tag matching package.json, never the mutable main branch.
+  const { version } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf-8'));
+  const rawUrls = [...readme.matchAll(/https:\/\/raw\.githubusercontent\.com\/hivecommons\/promptargs\/([^/\s]+)\/(\S+)/g)]
+    .map((m) => { assert.strictEqual(m[1], `v${version}`, `README curls ${m[0]}; pin it to the release tag v${version}, not a branch`); return m[2]; });
   assert.ok(rawUrls.length > 0, 'README should reference raw.githubusercontent.com skill files');
   for (const rel of rawUrls) {
     assert.ok(existsSync(join(ROOT, rel)), `README curls ${rel}, which does not exist in the repository`);
