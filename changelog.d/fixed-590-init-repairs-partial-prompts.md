@@ -1,0 +1,1 @@
+`promptargs init` now repairs a `.prompts/` directory left partial by an interrupted first run: it writes only the missing example templates (never overwriting existing files, so a complete directory stays a no-op) and writes each one via temp-file-then-rename so a killed init can no longer leave a truncated template behind. (#590)

@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync, lstatSync } from 'node:fs';
+import { mkdirSync, writeFileSync, renameSync, lstatSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseVars, VAR_PATTERN } from './parser.js';
 import { findTemplate, loadTemplates } from './loader.js';
@@ -18,11 +18,34 @@ const EXAMPLE_FIX = `Fix the {{issue}} in {{file}}.
 The expected behavior is: {{expected}}
 The actual behavior is: {{actual}}
 `;
+// The starter templates init writes. Kept as one list so the fresh-run and
+// the repair paths can never disagree on what a complete .prompts/ holds.
+const EXAMPLE_TEMPLATES = [
+    { file: 'review.md', content: EXAMPLE_REVIEW, blurb: 'Code review with focus area' },
+    { file: 'explain.md', content: EXAMPLE_EXPLAIN, blurb: 'Explain code simply' },
+    { file: 'fix.md', content: EXAMPLE_FIX, blurb: 'Bug fix template' },
+];
+// Write a template via write-to-temp-then-rename (the pattern ui-harness.ts
+// uses) so a process killed mid-write can never leave a truncated template
+// behind: the target either keeps its previous contents or appears whole.
+// The temp file lives in the same directory so the rename stays on one
+// filesystem, and its .tmp suffix keeps the loader from listing it.
+function writeTemplateAtomically(path, content) {
+    const tmp = `${path}.${process.pid}.tmp`;
+    writeFileSync(tmp, content);
+    renameSync(tmp, path);
+}
+function logTemplateList(templates) {
+    for (const t of templates) {
+        console.log(`  ${t.file.padEnd(10)} — ${t.blurb}`);
+    }
+}
 export function doInit() {
     const dir = join(process.cwd(), '.prompts');
     // Same rule as the loader: the project .prompts entry must be a real
     // directory. lstat runs before any check, which is used to distinguish
     // symlinks, regular files, and directories.
+    let dirExists = false;
     try {
         const stats = lstatSync(dir);
         if (stats.isSymbolicLink()) {
@@ -33,22 +56,37 @@ export function doInit() {
         if (!stats.isDirectory()) {
             throw new UsageError(`promptargs: ${dir} exists but is not a directory; move or remove it before running init`);
         }
-        // Existing directory: already exists
-        console.log('.prompts/ already exists!');
-        return;
+        dirExists = true;
     }
     catch (err) {
         if (err.code !== 'ENOENT')
             throw err;
     }
+    if (dirExists) {
+        // An interrupted first run can leave a real but partial .prompts/
+        // behind (mkdir done, some template writes not). Repair it by writing
+        // only the missing examples; existing files — user-modified or not —
+        // are never overwritten.
+        const missing = EXAMPLE_TEMPLATES.filter((t) => !existsSync(join(dir, t.file)));
+        if (missing.length === 0) {
+            console.log('.prompts/ already exists!');
+            return;
+        }
+        for (const t of missing) {
+            writeTemplateAtomically(join(dir, t.file), t.content);
+        }
+        console.log(`.prompts/ already exists — added ${missing.length} missing example template${missing.length === 1 ? '' : 's'}:`);
+        logTemplateList(missing);
+        console.log('');
+        console.log('Existing templates were left untouched.');
+        return;
+    }
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'review.md'), EXAMPLE_REVIEW);
-    writeFileSync(join(dir, 'explain.md'), EXAMPLE_EXPLAIN);
-    writeFileSync(join(dir, 'fix.md'), EXAMPLE_FIX);
+    for (const t of EXAMPLE_TEMPLATES) {
+        writeTemplateAtomically(join(dir, t.file), t.content);
+    }
     console.log('Created .prompts/ with 3 example templates:');
-    console.log('  review.md  — Code review with focus area');
-    console.log('  explain.md — Explain code simply');
-    console.log('  fix.md     — Bug fix template');
+    logTemplateList(EXAMPLE_TEMPLATES);
     console.log('');
     console.log('Try it: promptargs review --file=src/main.ts');
 }
