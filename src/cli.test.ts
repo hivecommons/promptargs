@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, mkdirSync, existsSync, readFileSync, rmSync, chmodSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, mkdirSync, existsSync, readFileSync, rmSync, chmodSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -256,11 +256,47 @@ test('init is a no-op when .prompts already exists', () => {
   const { cwd, home } = makeDirs();
   mkdirSync(join(cwd, '.prompts'));
   writeFileSync(join(cwd, '.prompts', 'keep.md'), 'existing {{x}}');
+  for (const f of ['review.md', 'explain.md', 'fix.md']) {
+    writeFileSync(join(cwd, '.prompts', f), `custom ${f}`);
+  }
   const res = runCli(['init'], cwd, home);
   assert.strictEqual(res.status, 0);
   assert.match(res.stdout, /\.prompts\/ already exists!/);
   assert.strictEqual(readFileSync(join(cwd, '.prompts', 'keep.md'), 'utf-8'), 'existing {{x}}');
-  assert.ok(!existsSync(join(cwd, '.prompts', 'review.md')));
+  assert.strictEqual(readFileSync(join(cwd, '.prompts', 'review.md'), 'utf-8'), 'custom review.md');
+  rmSync(dirname(cwd), { recursive: true, force: true });
+});
+
+test('init populates an empty .prompts directory from an interrupted first run', () => {
+  const { cwd, home } = makeDirs();
+  mkdirSync(join(cwd, '.prompts'));
+  const res = runCli(['init'], cwd, home);
+  assert.strictEqual(res.status, 0);
+  assert.match(res.stdout, /\.prompts\/ already exists — added 3 missing example templates:/);
+  for (const f of ['review.md', 'explain.md', 'fix.md']) {
+    assert.ok(existsSync(join(cwd, '.prompts', f)), `${f} should exist`);
+  }
+  rmSync(dirname(cwd), { recursive: true, force: true });
+});
+
+test('init repairs a partially-created .prompts without touching existing files', () => {
+  const { cwd, home } = makeDirs();
+  mkdirSync(join(cwd, '.prompts'));
+  // An init killed after the first template write: review.md exists (here
+  // with user edits, to prove it is never overwritten), the rest are gone.
+  writeFileSync(join(cwd, '.prompts', 'review.md'), 'my own review {{x}}');
+  writeFileSync(join(cwd, '.prompts', 'keep.md'), 'existing {{x}}');
+  const res = runCli(['init'], cwd, home);
+  assert.strictEqual(res.status, 0);
+  assert.match(res.stdout, /\.prompts\/ already exists — added 2 missing example templates:/);
+  assert.match(res.stdout, /explain\.md — Explain code simply/);
+  assert.match(res.stdout, /fix\.md +— Bug fix template/);
+  assert.match(res.stdout, /Existing templates were left untouched\./);
+  assert.strictEqual(readFileSync(join(cwd, '.prompts', 'review.md'), 'utf-8'), 'my own review {{x}}');
+  assert.strictEqual(readFileSync(join(cwd, '.prompts', 'keep.md'), 'utf-8'), 'existing {{x}}');
+  const explain = readFileSync(join(cwd, '.prompts', 'explain.md'), 'utf-8');
+  assert.match(explain, /\{\{file\}\}/);
+  assert.deepStrictEqual(readdirSync(join(cwd, '.prompts')).filter((f) => f.endsWith('.tmp')), [], 'no temp file left behind');
   rmSync(dirname(cwd), { recursive: true, force: true });
 });
 

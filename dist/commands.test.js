@@ -1,7 +1,7 @@
 import { describe, it, after } from 'node:test';
 import assert from 'node:assert';
 import { execFileSync } from 'node:child_process';
-import fs, { chmodSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, lstatSync, existsSync } from 'node:fs';
+import fs, { chmodSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, lstatSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -260,6 +260,112 @@ describe('doInit when the .prompts pre-flight lstat fails', () => {
             doInit();
             assert.ok(existsSync(join(root2, '.prompts', 'review.md')));
             assert.ok(logs2.mock.calls.some(c => /Created/.test(String(c.arguments[0]))));
+        }
+        finally {
+            process.chdir(prevCwd);
+            rmSync(root2, { recursive: true, force: true });
+        }
+    });
+});
+describe('doInit repairing a partially-created .prompts', () => {
+    it('writes only the missing example templates and never overwrites existing files', (t) => {
+        const root = mkdtempSync(join(process.cwd(), '.pa-initrepair-'));
+        const dir = join(root, '.prompts');
+        mkdirSync(dir);
+        // An init killed after the first template write: review.md exists (with
+        // user edits, to prove it survives), explain.md and fix.md are gone.
+        writeFileSync(join(dir, 'review.md'), 'my own review {{x}}');
+        writeFileSync(join(dir, 'keep.md'), 'keep {{me}}');
+        const logs = t.mock.method(console, 'log', () => { });
+        const prevCwd = process.cwd();
+        process.chdir(root);
+        try {
+            doInit();
+            assert.ok(logs.mock.calls.some(c => /\.prompts\/ already exists — added 2 missing example templates:/.test(String(c.arguments[0]))));
+            assert.ok(logs.mock.calls.some(c => /explain\.md — Explain code simply/.test(String(c.arguments[0]))));
+            assert.ok(logs.mock.calls.some(c => /Existing templates were left untouched\./.test(String(c.arguments[0]))));
+            assert.strictEqual(readFileSync(join(dir, 'review.md'), 'utf-8'), 'my own review {{x}}');
+            assert.strictEqual(readFileSync(join(dir, 'keep.md'), 'utf-8'), 'keep {{me}}');
+            assert.match(readFileSync(join(dir, 'explain.md'), 'utf-8'), /\{\{file\}\}/);
+            assert.match(readFileSync(join(dir, 'fix.md'), 'utf-8'), /\{\{issue\}\}/);
+            assert.deepStrictEqual(readdirSync(dir).filter((f) => f.endsWith('.tmp')), [], 'no temp file left behind');
+        }
+        finally {
+            process.chdir(prevCwd);
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+    it('is a no-op when all three example templates already exist', (t) => {
+        const root = mkdtempSync(join(process.cwd(), '.pa-initnoopa-'));
+        const dir = join(root, '.prompts');
+        mkdirSync(dir);
+        for (const f of ['review.md', 'explain.md', 'fix.md', 'keep.md']) {
+            writeFileSync(join(dir, f), `custom ${f}`);
+        }
+        const logs = t.mock.method(console, 'log', () => { });
+        const prevCwd = process.cwd();
+        process.chdir(root);
+        try {
+            doInit();
+            assert.ok(logs.mock.calls.some(c => /\.prompts\/ already exists!/.test(String(c.arguments[0]))));
+            assert.ok(!logs.mock.calls.some(c => /missing/.test(String(c.arguments[0]))));
+            for (const f of ['review.md', 'explain.md', 'fix.md', 'keep.md']) {
+                assert.strictEqual(readFileSync(join(dir, f), 'utf-8'), `custom ${f}`);
+            }
+        }
+        finally {
+            process.chdir(prevCwd);
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+    it('a write killed mid-template leaves no truncated file behind and a re-run completes it', (t) => {
+        const root = mkdtempSync(join(process.cwd(), '.pa-initkill-'));
+        const dir = join(root, '.prompts');
+        mkdirSync(dir);
+        writeFileSync(join(dir, 'review.md'), 'my own review {{x}}');
+        // Simulate an ENOSPC-style death during the explain.md write: half the
+        // bytes land, then the write fails. With write-to-temp-then-rename the
+        // partial bytes can only reach the temp file, so the target template
+        // never appears truncated; a bare write to explain.md would leave a
+        // half-written template behind.
+        const realWrite = fs.writeFileSync;
+        const write = t.mock.method(fs, 'writeFileSync', ((p, data, ...rest) => {
+            const path = String(p);
+            if (path.includes('explain.md')) {
+                realWrite(p, data.slice(0, 5), ...rest);
+                throw Object.assign(new Error(`ENOSPC: no space left on device, write '${path}'`), { code: 'ENOSPC' });
+            }
+            return realWrite(p, data, ...rest);
+        }));
+        syncBuiltinESMExports();
+        const prevCwd = process.cwd();
+        process.chdir(root);
+        try {
+            assert.throws(() => doInit(), (e) => e.code === 'ENOSPC');
+            // review.md was written whole and untouched; explain.md and fix.md
+            // simply do not exist — no truncated template is left behind.
+            assert.strictEqual(readFileSync(join(dir, 'review.md'), 'utf-8'), 'my own review {{x}}');
+            assert.strictEqual(existsSync(join(dir, 'explain.md')), false);
+            assert.strictEqual(existsSync(join(dir, 'fix.md')), false);
+        }
+        finally {
+            process.chdir(prevCwd);
+            write.mock.restore();
+            syncBuiltinESMExports();
+            rmSync(root, { recursive: true, force: true });
+        }
+        // Re-running init after the interruption repairs the directory.
+        const root2 = mkdtempSync(join(process.cwd(), '.pa-initkill2-'));
+        const dir2 = join(root2, '.prompts');
+        mkdirSync(dir2);
+        writeFileSync(join(dir2, 'review.md'), 'my own review {{x}}');
+        const logs2 = t.mock.method(console, 'log', () => { });
+        process.chdir(root2);
+        try {
+            doInit();
+            assert.ok(logs2.mock.calls.some(c => /added 2 missing example templates/.test(String(c.arguments[0]))));
+            assert.match(readFileSync(join(dir2, 'explain.md'), 'utf-8'), /\{\{file\}\}/);
+            assert.match(readFileSync(join(dir2, 'fix.md'), 'utf-8'), /\{\{issue\}\}/);
         }
         finally {
             process.chdir(prevCwd);
