@@ -66,9 +66,14 @@ export const COVERAGE_ARGS = [
 // own `timeout:` option, which spawn-timeout-guard.test.ts enforces.
 export const TEST_TIMEOUT_ARGS = ['--test-timeout=60000'];
 
+export function testTimeoutArgs(argv) {
+  const flag = argv.findLast((a) => /^--test-timeout=[1-9]\d*$/.test(a));
+  return flag ? [flag] : TEST_TIMEOUT_ARGS;
+}
+
 export function buildNodeArgs(testFiles, argv, version = process.versions.node) {
   const coverageArgs = coverageEnabled(argv, version) ? COVERAGE_ARGS : [];
-  return ['--test', ...TEST_TIMEOUT_ARGS, ...coverageArgs, ...testFiles];
+  return ['--test', ...testTimeoutArgs(argv), ...coverageArgs, ...testFiles];
 }
 
 // startUI (through collectEnvVars) and autodetect('pr') run the real `gh pr
