@@ -241,7 +241,7 @@ test('startUI logs a rejected Host once on stderr without echoing it, and totals
             await closeServer(server);
     }
 });
-test('startUI emits one ui_request JSON line per request when PROMPTARGS_LOG=json', async () => {
+test('startUI emits ui_request only for requests that pass the Host and token checks', async () => {
     const lines = [];
     const origError = console.error;
     const origLog = process.env.PROMPTARGS_LOG;
@@ -252,10 +252,12 @@ test('startUI emits one ui_request JSON line per request when PROMPTARGS_LOG=jso
         assert.equal((await request(port, `127.0.0.1:${port}`, page)).statusCode, 200);
         assert.equal((await request(port, 'evil.example')).statusCode, 403);
         assert.equal((await request(port, `127.0.0.1:${port}`)).statusCode, 403);
+        // The public static modules need no token, so they emit no line either.
+        assert.equal((await request(port, `127.0.0.1:${port}`, '/parser.js')).statusCode, 200);
         await closeServer(server);
         const events = lines.map(l => JSON.parse(l));
         const requests = events.filter(e => e.event === 'ui_request');
-        assert.deepStrictEqual(requests.map(e => e.status), [200, 403, 403]);
+        assert.deepStrictEqual(requests.map(e => e.status), [200]);
         for (const e of requests) {
             assert.deepStrictEqual(Object.keys(e), ['event', 'status', 'duration_ms']);
             assert.ok(e.duration_ms >= 0);

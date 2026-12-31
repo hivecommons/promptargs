@@ -199,9 +199,18 @@ export function startUI(port = DEFAULT_PORT, options: StartUIOptions = {}): Serv
   let rejectedTokens = 0;
 
   const server = createServer((req, res) => {
+    // ui_request is emitted only for requests that pass both the Host and
+    // token checks. Rejected requests are already counted by the one-shot
+    // ui_host_rejected / ui_token_rejected events plus the shutdown totals,
+    // and the public static modules need no token, so a per-request line for
+    // any of those would let another local process drive unbounded log
+    // volume against the shared loopback port.
+    let served = false;
     if (jsonLogEnabled()) {
       const startedAt = process.hrtime.bigint();
-      res.on('finish', () => logRequest(res.statusCode, startedAt));
+      res.on('finish', () => {
+        if (served) logRequest(res.statusCode, startedAt);
+      });
     }
 
     // Reject non-local Host headers to block DNS-rebinding reads of env data.
@@ -241,6 +250,7 @@ export function startUI(port = DEFAULT_PORT, options: StartUIOptions = {}): Serv
       return;
     }
 
+    served = true;
     res.writeHead(200, pageHeaders);
     res.end(html);
   });
