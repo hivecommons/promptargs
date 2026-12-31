@@ -19,6 +19,9 @@ jobs:
   tag-release:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      dispatched: ${{ steps.dispatch.outputs.dispatched }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -66,6 +69,7 @@ jobs:
             --notes-file "$RUNNER_TEMP/release-notes.md"
 
       - name: Start npm publication
+        id: dispatch
         if: steps.version.outputs.exists == 'false'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -75,3 +79,43 @@ jobs:
             --repo "${{ github.repository }}" \
             --ref main \
             -f tag="$RELEASE_TAG"
+          echo "dispatched=true" >> "$GITHUB_OUTPUT"
+
+  report-failure:
+    needs: tag-release
+    # A failure here means release.yml may never have started, so its own
+    # report-failure job cannot fire, and a push to main by automation notifies
+    # nobody. Later runs find the release already existing and skip the
+    # dispatch, so the stall is permanent until someone acts on this issue.
+    # Runs on every outcome: a success that dispatched the publish closes the
+    # tracking issue an earlier failed run for the same tag left open.
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ needs.tag-release.outputs.tag }}
+      DISPATCHED: ${{ needs.tag-release.outputs.dispatched }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      TAG_RELEASE_RESULT: ${{ needs.tag-release.result }}
+    steps:
+      - name: Open, update, or close the failed-auto-release issue
+        run: |
+          set -euo pipefail
+          # The job can fail before the version is known (checkout, package.json).
+          export title="Auto Release failed: ${RELEASE_TAG:-unknown version}"
+          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number,title --jq '[.[] | select(.title == env.title)][0].number // empty')"
+          if [ "$TAG_RELEASE_RESULT" != success ]; then
+            body="auto-release.yml did not succeed for ${RELEASE_TAG:-an unknown version}: $RUN_URL. The GitHub release may exist without the npm publish having been dispatched, and later Auto Release runs (re-runs included) skip an existing release, so nothing retries it. Follow the \"Failed publish\" section of runbooks/release-rollback.md."
+            if [ -n "$existing" ]; then
+              gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"
+            else
+              gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+            fi
+          elif [ "$DISPATCHED" = true ] && [ -n "$existing" ]; then
+            # A run that skipped an existing release dispatched nothing, so it
+            # must not close the issue: npm may still be missing the version.
+            gh issue close "$existing" --repo "$GITHUB_REPOSITORY" --comment "Auto Release dispatched the npm publish: $RUN_URL"
+          fi
