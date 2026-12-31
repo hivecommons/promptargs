@@ -252,15 +252,27 @@ test('init creates .prompts with three example templates', () => {
   rmSync(dirname(cwd), { recursive: true, force: true });
 });
 
-test('init is a no-op when .prompts already exists', () => {
+test('init is a no-op when .prompts already holds all example templates', () => {
   const { cwd, home } = makeDirs();
   mkdirSync(join(cwd, '.prompts'));
-  writeFileSync(join(cwd, '.prompts', 'keep.md'), 'existing {{x}}');
+  for (const f of ['review.md', 'explain.md', 'fix.md']) writeFileSync(join(cwd, '.prompts', f), `mine ${f}`);
   const res = runCli(['init'], cwd, home);
   assert.strictEqual(res.status, 0);
   assert.match(res.stdout, /\.prompts\/ already exists!/);
-  assert.strictEqual(readFileSync(join(cwd, '.prompts', 'keep.md'), 'utf-8'), 'existing {{x}}');
-  assert.ok(!existsSync(join(cwd, '.prompts', 'review.md')));
+  assert.strictEqual(readFileSync(join(cwd, '.prompts', 'review.md'), 'utf-8'), 'mine review.md');
+  rmSync(dirname(cwd), { recursive: true, force: true });
+});
+
+test('init repairs a partial .prompts without overwriting existing files', () => {
+  const { cwd, home } = makeDirs();
+  mkdirSync(join(cwd, '.prompts'));
+  writeFileSync(join(cwd, '.prompts', 'review.md'), 'edited {{x}}');
+  const res = runCli(['init'], cwd, home);
+  assert.strictEqual(res.status, 0);
+  assert.match(res.stdout, /added 2 missing example templates/);
+  assert.strictEqual(readFileSync(join(cwd, '.prompts', 'review.md'), 'utf-8'), 'edited {{x}}');
+  assert.ok(existsSync(join(cwd, '.prompts', 'explain.md')));
+  assert.ok(existsSync(join(cwd, '.prompts', 'fix.md')));
   rmSync(dirname(cwd), { recursive: true, force: true });
 });
 

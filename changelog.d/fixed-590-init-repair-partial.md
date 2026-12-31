@@ -1,0 +1,1 @@
+`promptargs init` now repairs a partially created `.prompts/` by adding only the missing example templates, and writes each template atomically so an interrupted run cannot leave a truncated file. (#590)

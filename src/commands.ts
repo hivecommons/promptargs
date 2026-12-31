@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync, lstatSync } from 'node:fs';
+import { mkdirSync, writeFileSync, lstatSync, renameSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseVars, VAR_PATTERN } from './parser.js';
 import { findTemplate, loadTemplates } from './loader.js';
@@ -22,6 +22,20 @@ The expected behavior is: {{expected}}
 The actual behavior is: {{actual}}
 `;
 
+const EXAMPLES: ReadonlyArray<readonly [string, string, string]> = [
+  ['review.md', EXAMPLE_REVIEW, 'Code review with focus area'],
+  ['explain.md', EXAMPLE_EXPLAIN, 'Explain code simply'],
+  ['fix.md', EXAMPLE_FIX, 'Bug fix template'],
+];
+
+// Write-then-rename so a kill mid-write cannot leave a truncated template.
+function writeTemplate(dir: string, name: string, content: string) {
+  const file = join(dir, name);
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, content);
+  renameSync(tmp, file);
+}
+
 export function doInit() {
   const dir = join(process.cwd(), '.prompts');
   // Same rule as the loader: the project .prompts entry must be a real
@@ -37,16 +51,22 @@ export function doInit() {
     if (!stats.isDirectory()) {
       throw new UsageError(`promptargs: ${dir} exists but is not a directory; move or remove it before running init`);
     }
-    // Existing directory: already exists
-    console.log('.prompts/ already exists!');
+    // Existing directory: repair an interrupted init by adding only the
+    // missing example templates; never overwrite an existing file.
+    const missing = EXAMPLES.filter(([name]) => !existsSync(join(dir, name)));
+    if (missing.length === 0) {
+      console.log('.prompts/ already exists!');
+      return;
+    }
+    for (const [name, content] of missing) writeTemplate(dir, name, content);
+    console.log(`.prompts/ already exists; added ${missing.length} missing example template${missing.length === 1 ? '' : 's'}:`);
+    for (const [name] of missing) console.log(`  ${name}`);
     return;
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
   }
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, 'review.md'), EXAMPLE_REVIEW);
-  writeFileSync(join(dir, 'explain.md'), EXAMPLE_EXPLAIN);
-  writeFileSync(join(dir, 'fix.md'), EXAMPLE_FIX);
+  for (const [name, content] of EXAMPLES) writeTemplate(dir, name, content);
   console.log('Created .prompts/ with 3 example templates:');
   console.log('  review.md  — Code review with focus area');
   console.log('  explain.md — Explain code simply');
