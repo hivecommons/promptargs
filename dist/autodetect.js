@@ -25,15 +25,15 @@ const GIT_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
 // ordinary "nothing detected" and carries no `code`. A `code` (ETIMEDOUT,
 // ENOBUFS) means the lookup itself broke, so the blank may silently take its
 // default: say so, without the command output or any path.
-function reportFailure(tool, err) {
+function reportFailure(tool, varName, err) {
     const code = err.code;
     if (typeof code !== 'string')
         return;
-    diag('autodetect_failed', { status: tool, error_class: classifyError(err) }, `promptargs: auto-detection with ${tool} failed (${code}); a value may be missing or not the one expected`);
+    diag('autodetect_failed', { status: tool, error_class: classifyError(err), var: varName }, `promptargs: auto-detection with ${tool} for {{${varName}}} failed (${code}); a value may be missing or not the one expected`);
 }
 // git and gh are resolved to absolute paths and run without a shell (see
 // tool-path.ts). A tool that is not installed is ordinary "nothing detected".
-function git(...args) {
+function git(varName, ...args) {
     try {
         const out = runTool('git', args, { maxBuffer: GIT_MAX_BUFFER_BYTES })?.trim();
         // Success with empty output (detached HEAD for `branch --show-current`,
@@ -42,22 +42,22 @@ function git(...args) {
         return out || undefined;
     }
     catch (err) {
-        reportFailure('git', err);
+        reportFailure('git', varName, err);
         return undefined;
     }
 }
 const DIFF_ARGS = ['diff', '--no-color', '--no-ext-diff', '--no-textconv'];
 const DETECTORS = {
-    branch: () => git('branch', '--show-current'),
+    branch: () => git('branch', 'branch', '--show-current'),
     repo: () => {
-        const remote = git('remote', 'get-url', 'origin')?.replace(/\/+$/, '');
+        const remote = git('repo', 'remote', 'get-url', 'origin')?.replace(/\/+$/, '');
         if (!remote)
             return undefined;
         const match = remote.match(/\/([^/]+?)(?:\.git)?$/);
         return match?.[1];
     },
     org: () => {
-        const remote = git('remote', 'get-url', 'origin')?.replace(/\/+$/, '');
+        const remote = git('org', 'remote', 'get-url', 'origin')?.replace(/\/+$/, '');
         if (!remote)
             return undefined;
         const match = remote.match(/[/:]([\w.-]+)\/[\w.-]+?(?:\.git)?$/);
@@ -66,18 +66,18 @@ const DETECTORS = {
     // `color.ui=always`, `diff.external`, and `diff.<driver>.textconv` are
     // honoured even when stdout is a pipe, so force a plain unified diff (#386,
     // #388).
-    diff: () => git(...DIFF_ARGS, '--staged') || git(...DIFF_ARGS),
+    diff: () => git('diff', ...DIFF_ARGS, '--staged') || git('diff', ...DIFF_ARGS),
     pr: () => {
         try {
             const out = runTool('gh', ['pr', 'view', '--json', 'number', '--jq', '.number'], { timeout: ghTimeoutMs() })?.trim();
             return out || undefined;
         }
         catch (err) {
-            reportFailure('gh', err);
+            reportFailure('gh', 'pr', err);
             return undefined;
         }
     },
-    user: () => git('config', 'user.name'),
+    user: () => git('user', 'config', 'user.name'),
     date: () => new Date().toLocaleDateString('sv-SE'),
 };
 export const AUTODETECT_VARS = Object.keys(DETECTORS);
