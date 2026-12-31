@@ -1,0 +1,1 @@
+`autodetect_failed` diagnostics (both `PROMPTARGS_LOG=json` via the new `var` field and the plain-text stderr message) now name the auto-detected blank (`branch`, `repo`, `org`, `diff`, `pr`, or `user`) whose lookup failed. (#595)

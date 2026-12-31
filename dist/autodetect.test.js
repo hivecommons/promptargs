@@ -396,7 +396,7 @@ describe('pr detector', () => {
             const start = Date.now();
             assert.strictEqual(autodetect('pr'), undefined);
             assert.ok(Date.now() - start < 2000, 'pr detector must give up before the shim finishes');
-            assert.deepStrictEqual(errors.mock.calls.map(c => JSON.parse(c.arguments[0])), [{ event: 'autodetect_failed', status: 'gh', error_class: 'io' }]);
+            assert.deepStrictEqual(errors.mock.calls.map(c => JSON.parse(c.arguments[0])), [{ event: 'autodetect_failed', status: 'gh', error_class: 'io', var: 'pr' }]);
         }
         finally {
             if (prevLog === undefined)
@@ -407,6 +407,34 @@ describe('pr detector', () => {
                 delete process.env.PROMPTARGS_GH_TIMEOUT_MS;
             else
                 process.env.PROMPTARGS_GH_TIMEOUT_MS = prevTimeout;
+            process.env.PATH = prevPath;
+            rmSync(shim, { recursive: true, force: true });
+        }
+    });
+    it('includes the blank name in autodetect_failed when git overflows maxBuffer', t => {
+        if (process.platform === 'win32')
+            return t.skip('POSIX shim script');
+        const shim = mkdtempSync(join(tmpdir(), 'pa-git-shim-'));
+        // Overflows GIT_MAX_BUFFER_BYTES (64 MiB) so execFileSync throws ENOBUFS.
+        writeFileSync(join(shim, 'git'), '#!/bin/sh\nexec head -c 68157440 /dev/zero\n', { mode: 0o755 });
+        const errors = t.mock.method(console, 'error', () => { });
+        const prevLog = process.env.PROMPTARGS_LOG;
+        process.env.PROMPTARGS_LOG = 'json';
+        const prevPath = process.env.PATH;
+        process.env.PATH = `${shim}${delimiter}${prevPath ?? ''}`;
+        try {
+            assert.strictEqual(autodetect('branch'), undefined);
+            assert.strictEqual(autodetect('user'), undefined);
+            assert.deepStrictEqual(errors.mock.calls.map(c => JSON.parse(c.arguments[0])), [
+                { event: 'autodetect_failed', status: 'git', error_class: 'io', var: 'branch' },
+                { event: 'autodetect_failed', status: 'git', error_class: 'io', var: 'user' },
+            ]);
+        }
+        finally {
+            if (prevLog === undefined)
+                delete process.env.PROMPTARGS_LOG;
+            else
+                process.env.PROMPTARGS_LOG = prevLog;
             process.env.PATH = prevPath;
             rmSync(shim, { recursive: true, force: true });
         }
