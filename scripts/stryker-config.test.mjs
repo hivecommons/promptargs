@@ -60,6 +60,14 @@ test('stryker runs the suite without the coverage gate so only assertions kill m
   assert.match(config.commandRunner?.command ?? '', /npm test -- --no-coverage/);
 });
 
+test('stryker caps hung mutants at 10-20s and sets a lower per-test timeout so hangs name the test', () => {
+  assert.ok(config.timeoutMS >= 10000 && config.timeoutMS <= 20000, `expected timeoutMS in 10000..20000, got ${config.timeoutMS}`);
+  const match = /--test-timeout=(\d+)/.exec(config.commandRunner?.command ?? '');
+  assert.ok(match, 'commandRunner.command must pass --test-timeout=<ms>');
+  const innerTimeout = Number(match[1]);
+  assert.ok(innerTimeout > 0 && innerTimeout < config.timeoutMS, `inner --test-timeout (${innerTimeout}) must be below timeoutMS (${config.timeoutMS})`);
+});
+
 // Stryker pins minimatch ~10.2.x and typed-rest-client 2.3.1 hard-pins
 // qs 6.15.1; both carry published advisories whose fixes live in later
 // majors/minors that neither `npm audit fix` nor Dependabot can reach, so

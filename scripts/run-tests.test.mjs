@@ -16,6 +16,7 @@ import {
   hermeticEnv,
   runTests,
   supportsCoverageThresholds,
+  testTimeoutArgs,
   writeGhShim,
 } from './run-tests.mjs';
 
@@ -119,6 +120,18 @@ test('buildNodeArgs puts --test first, then the per-test timeout, coverage flags
 
 test('TEST_TIMEOUT_ARGS pins a per-test ceiling well inside the 10-minute CI job timeout', () => {
   assert.deepEqual(TEST_TIMEOUT_ARGS, ['--test-timeout=60000']);
+});
+
+test('testTimeoutArgs defaults to TEST_TIMEOUT_ARGS and lets an explicit positive --test-timeout override it', () => {
+  assert.deepEqual(testTimeoutArgs([]), TEST_TIMEOUT_ARGS);
+  assert.deepEqual(testTimeoutArgs(['--test-timeout=10000']), ['--test-timeout=10000']);
+  assert.deepEqual(testTimeoutArgs(['--test-timeout=20000', '--test-timeout=10000']), ['--test-timeout=10000']);
+  assert.deepEqual(testTimeoutArgs(['--test-timeout=0']), TEST_TIMEOUT_ARGS);
+  assert.deepEqual(testTimeoutArgs(['--test-timeout=abc']), TEST_TIMEOUT_ARGS);
+  assert.deepEqual(
+    buildNodeArgs(['dist/a.test.js'], ['--no-coverage', '--test-timeout=10000'], '26.0.0'),
+    ['--test', '--test-timeout=10000', 'dist/a.test.js'],
+  );
 });
 
 test('runTests reports an empty dist/ and returns 1 without spawning', () => {
