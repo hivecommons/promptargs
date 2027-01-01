@@ -13,5 +13,5 @@ jobs:
   verify:
     # Fork PR tokens are read-only, so only verify same-repo PRs.
     if: github.event.pull_request.head.repo.full_name == github.repository
-    uses: hivecommons/infra/.github/workflows/reusable-pr-verifier.yml@1416d68a1fd5bd475b96c8ddfcffc8539bfa6b08
+    uses: hivecommons/infra/.github/workflows/reusable-pr-verifier.yml@2503068c1bd6b15745de9e7b45be42ff19975195
     secrets: inherit
