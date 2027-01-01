@@ -12,4 +12,4 @@ permissions:
 
 jobs:
   contributing-drift:
-    uses: hivecommons/hive/.github/workflows/contributing-drift.yml@8475e259aa00e352cbd9998535a4070c7c965b71 # v5
+    uses: hivecommons/hive/.github/workflows/contributing-drift.yml@2ecc02440e585d338c50b4485deefd805b212795 # v5
