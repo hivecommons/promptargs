@@ -8,7 +8,7 @@ import { join } from 'node:path';
 // in its own process under node --test).
 const fakeHome = mkdtempSync(join(process.cwd(), '.pa-home-'));
 process.env.HOME = fakeHome;
-const { loadTemplates, findTemplate } = await import('./loader.js');
+const { loadTemplates, findTemplate, projectPromptsDirStatus } = await import('./loader.js');
 let projectRoot;
 before(() => {
     projectRoot = mkdtempSync(join(process.cwd(), '.pa-proj-'));
@@ -310,6 +310,42 @@ describe('findTemplate', () => {
             chmodSync(bad, 0o644);
             rmSync(root, { recursive: true, force: true });
         }
+    });
+});
+describe('projectPromptsDirStatus', () => {
+    it('classifies a missing entry, a real directory, a file and a symlink', (t) => {
+        const root = mkdtempSync(join(process.cwd(), '.pa-status-'));
+        const errs = t.mock.method(console, 'error', () => { });
+        try {
+            const dir = join(root, '.prompts');
+            assert.deepStrictEqual(projectPromptsDirStatus(dir), { kind: 'missing' });
+            mkdirSync(dir);
+            assert.deepStrictEqual(projectPromptsDirStatus(dir), { kind: 'ok' });
+            const file = join(root, 'file');
+            writeFileSync(file, 'x');
+            assert.deepStrictEqual(projectPromptsDirStatus(file), { kind: 'not-a-dir' });
+            assert.strictEqual(errs.mock.callCount(), 0, 'only a symlink is reported by the predicate');
+            const link = join(root, 'link');
+            symlinkSync(dir, link);
+            assert.deepStrictEqual(projectPromptsDirStatus(link), { kind: 'symlink' });
+            assert.strictEqual(errs.mock.callCount(), 1);
+            assert.match(String(errs.mock.calls[0].arguments[0]), /is a symlink; the project \.prompts directory must be a real directory/);
+        }
+        finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+    it('returns a non-ENOENT stat failure to the caller instead of reporting it', (t) => {
+        const errs = t.mock.method(console, 'error', () => { });
+        const status = projectPromptsDirStatus(`${'a'.repeat(300)}/.prompts`);
+        assert.strictEqual(status.kind, 'unreadable');
+        assert.strictEqual(errs.mock.callCount(), 0);
+    });
+    it('makes the loader warn and skip the project dir when the stat fails', (t) => {
+        const errs = t.mock.method(console, 'error', () => { });
+        const templates = loadTemplates('a'.repeat(300));
+        assert.ok(templates.every(x => x.source === 'user'));
+        assert.ok(errs.mock.calls.some(c => /cannot stat .*\.prompts/.test(String(c.arguments[0]))));
     });
 });
 //# sourceMappingURL=loader.test.js.map

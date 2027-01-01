@@ -9,6 +9,22 @@ import { diag, classifyError } from './log.js';
 import { sanitizeForTerminal } from './sanitize.js';
 const PROJECT_DIR = '.prompts';
 const USER_DIR = join(homedir(), '.prompts');
+export function projectPromptsDirStatus(dir) {
+    let stats;
+    try {
+        stats = lstatSync(dir);
+    }
+    catch (err) {
+        if (err.code === 'ENOENT')
+            return { kind: 'missing' };
+        return { kind: 'unreadable', error: err };
+    }
+    if (stats.isSymbolicLink()) {
+        diag('loader_dir_symlink', { status: 'refused' }, sanitizeForTerminal(`promptargs: ${dir} is a symlink; the project .prompts directory must be a real directory`));
+        return { kind: 'symlink' };
+    }
+    return stats.isDirectory() ? { kind: 'ok' } : { kind: 'not-a-dir' };
+}
 function loadFromDir(dir, source) {
     // The per-file escape check below trusts the resolved directory as its root,
     // so a checked-out repo must not be able to replace the project .prompts
@@ -16,19 +32,16 @@ function loadFromDir(dir, source) {
     // the user's own and may be a link. lstat runs before existsSync (which
     // follows links) so a dangling project link is explained rather than skipped.
     if (source === 'project') {
-        try {
-            if (lstatSync(dir).isSymbolicLink()) {
-                diag('loader_dir_symlink', { status: 'refused' }, sanitizeForTerminal(`promptargs: ${dir} is a symlink; the project .prompts directory must be a real directory`));
-                return [];
-            }
-        }
-        catch (err) {
-            if (err.code === 'ENOENT')
-                return [];
+        const status = projectPromptsDirStatus(dir);
+        if (status.kind === 'missing' || status.kind === 'symlink')
+            return [];
+        if (status.kind === 'unreadable') {
+            const err = status.error;
             const msg = err instanceof Error ? err.message : String(err);
             diag('loader_dir_unreadable', { error_class: classifyError(err) }, sanitizeForTerminal(`promptargs: cannot stat ${dir}: ${msg}`));
             return [];
         }
+        // 'not-a-dir' falls through: readdirSync below reports it as unreadable.
     }
     if (!existsSync(dir))
         return [];
