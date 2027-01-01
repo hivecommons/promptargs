@@ -7,8 +7,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // check-required-checks.mjs is the nightly verdict behind the
-// "Required checks drifted on main" tracking issue, so its reading of the
-// Detailed GET /rulesets/{id} responses are pinned here against fixtures: the #615 shape
+// "Required checks drifted on main" tracking issue, so its reading of detailed
+// GET /rulesets/{id} responses is pinned here against fixtures: the #615 shape
 // (the minimum-supported Node leg missing), the enforcement/target/condition
 // gates that decide whether a ruleset counts, and the fail-closed behaviour
 // on input it does not understand.
