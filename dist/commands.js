@@ -1,7 +1,7 @@
-import { mkdirSync, writeFileSync, renameSync, lstatSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync, renameSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseVars, VAR_PATTERN } from './parser.js';
-import { findTemplate, loadTemplates } from './loader.js';
+import { findTemplate, loadTemplates, projectPromptsDirStatus } from './loader.js';
 import { autodetect, AUTODETECT_VARS } from './autodetect.js';
 import { sanitizeForTerminal } from './sanitize.js';
 import { previewValue } from './truncate.js';
@@ -42,26 +42,19 @@ function logTemplateList(templates) {
 }
 export function doInit() {
     const dir = join(process.cwd(), '.prompts');
-    // Same rule as the loader: the project .prompts entry must be a real
-    // directory. lstat runs before any check, which is used to distinguish
-    // symlinks, regular files, and directories.
-    let dirExists = false;
-    try {
-        const stats = lstatSync(dir);
-        if (stats.isSymbolicLink()) {
-            diag('loader_dir_symlink', { status: 'refused' }, sanitizeForTerminal(`promptargs: ${dir} is a symlink; the project .prompts directory must be a real directory`));
-            process.exitCode = 1;
-            return;
-        }
-        if (!stats.isDirectory()) {
-            throw new UsageError(`promptargs: ${dir} exists but is not a directory; move or remove it before running init`);
-        }
-        dirExists = true;
+    // Same rule as the loader, from the same predicate: the project .prompts
+    // entry must be a real directory.
+    const status = projectPromptsDirStatus(dir);
+    if (status.kind === 'symlink') {
+        process.exitCode = 1;
+        return;
     }
-    catch (err) {
-        if (err.code !== 'ENOENT')
-            throw err;
+    if (status.kind === 'unreadable')
+        throw status.error;
+    if (status.kind === 'not-a-dir') {
+        throw new UsageError(`promptargs: ${dir} exists but is not a directory; move or remove it before running init`);
     }
+    const dirExists = status.kind === 'ok';
     if (dirExists) {
         // An interrupted first run can leave a real but partial .prompts/
         // behind (mkdir done, some template writes not). Repair it by writing

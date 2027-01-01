@@ -21,6 +21,38 @@ export interface PromptTemplate {
   error?: string;
 }
 
+/**
+ * What the project `.prompts` entry at `dir` is, under the one rule shared by
+ * the read path (the loader) and the write path (`promptargs init`): the
+ * project entry must be a real directory, never a symlink. lstat is used so a
+ * link — dangling or not — is seen as a link rather than followed.
+ *
+ * A symlink is reported here, once, with the `loader_dir_symlink` diagnostic
+ * so both commands refuse it with the same message; every other outcome is
+ * left to the caller, which decides how its command exits.
+ */
+export type ProjectPromptsDirStatus =
+  | { kind: 'missing' }
+  | { kind: 'symlink' }
+  | { kind: 'not-a-dir' }
+  | { kind: 'unreadable'; error: unknown }
+  | { kind: 'ok' };
+
+export function projectPromptsDirStatus(dir: string): ProjectPromptsDirStatus {
+  let stats;
+  try {
+    stats = lstatSync(dir);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { kind: 'missing' };
+    return { kind: 'unreadable', error: err };
+  }
+  if (stats.isSymbolicLink()) {
+    diag('loader_dir_symlink', { status: 'refused' }, sanitizeForTerminal(`promptargs: ${dir} is a symlink; the project .prompts directory must be a real directory`));
+    return { kind: 'symlink' };
+  }
+  return stats.isDirectory() ? { kind: 'ok' } : { kind: 'not-a-dir' };
+}
+
 function loadFromDir(dir: string, source: 'project' | 'user'): PromptTemplate[] {
   // The per-file escape check below trusts the resolved directory as its root,
   // so a checked-out repo must not be able to replace the project .prompts
@@ -28,17 +60,15 @@ function loadFromDir(dir: string, source: 'project' | 'user'): PromptTemplate[] 
   // the user's own and may be a link. lstat runs before existsSync (which
   // follows links) so a dangling project link is explained rather than skipped.
   if (source === 'project') {
-    try {
-      if (lstatSync(dir).isSymbolicLink()) {
-        diag('loader_dir_symlink', { status: 'refused' }, sanitizeForTerminal(`promptargs: ${dir} is a symlink; the project .prompts directory must be a real directory`));
-        return [];
-      }
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    const status = projectPromptsDirStatus(dir);
+    if (status.kind === 'missing' || status.kind === 'symlink') return [];
+    if (status.kind === 'unreadable') {
+      const err = status.error;
       const msg = err instanceof Error ? err.message : String(err);
       diag('loader_dir_unreadable', { error_class: classifyError(err) }, sanitizeForTerminal(`promptargs: cannot stat ${dir}: ${msg}`));
       return [];
     }
+    // 'not-a-dir' falls through: readdirSync below reports it as unreadable.
   }
 
   if (!existsSync(dir)) return [];
