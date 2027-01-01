@@ -79,7 +79,7 @@ test('ci matrix: the minimum supported Node major from package.json engines is a
 // scheduled required-checks-drift.yml can verify them). If these pins and the
 // matrix disagree, the PR that changed one side without the other fails here.
 
-const ruleset = JSON.parse(readFileSync(new URL('../.github/rulesets/required-checks.json', root), 'utf8'));
+const ruleset = JSON.parse(readFileSync(new URL('.github/rulesets/required-checks.json', root), 'utf8'));
 
 test('required-checks ruleset requires exactly the ubuntu check names branch protection needs', () => {
   const rule = ruleset.rules.find((r) => r.type === 'required_status_checks');
