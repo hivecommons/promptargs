@@ -118,7 +118,10 @@ the text to an agent. Inspect the result, then choose whether to pass it to one.
 promptargs init
 ```
 
-This creates a `.prompts/` folder with 3 starter templates. Done!
+This creates a `.prompts/` folder with 3 starter templates. You need write
+access to the current directory to create `.prompts/`, or to `.prompts/` itself
+if it already exists. See the [runbook](runbooks/template-not-found.md) if
+`init` reports a permission error.
 
 ### Step 2: See what you have
 
