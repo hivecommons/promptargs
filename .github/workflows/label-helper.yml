@@ -10,6 +10,39 @@ permissions:
   pull-requests: write
 
 jobs:
+  authorize:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      allowed: ${{ steps.permission.outputs.allowed }}
+    steps:
+      - name: Check commenter permission
+        id: permission
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMENT_AUTHOR: ${{ github.event.comment.user.login }}
+        run: |
+          set -euo pipefail
+
+          [[ "$COMMENT_AUTHOR" =~ ^[A-Za-z0-9_-]+(\[bot\])?$ ]] || {
+            echo "allowed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+
+          permission="$(gh api "repos/${GITHUB_REPOSITORY}/collaborators/${COMMENT_AUTHOR}/permission" \
+            --jq '.permission' 2>/dev/null || true)"
+          case "$permission" in
+            admin | write)
+              echo "allowed=true" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "allowed=false" >> "$GITHUB_OUTPUT"
+              ;;
+          esac
+
   label-helper:
+    needs: authorize
+    if: needs.authorize.outputs.allowed == 'true'
     uses: hivecommons/infra/.github/workflows/reusable-label-helper.yml@2503068c1bd6b15745de9e7b45be42ff19975195
     secrets: inherit
