@@ -1,0 +1,1 @@
+A failed `auto-release.yml` run, including a rejected `release.yml` dispatch, now opens an `Auto Release failed: <tag>` issue that closes itself once the tag is published, instead of leaving npm stale with no signal (#600).

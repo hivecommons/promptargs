@@ -135,3 +135,15 @@ jobs:
           elif [ -n "$existing" ]; then
             gh issue close "$existing" --repo "$GITHUB_REPOSITORY" --comment "Release run succeeded: $RUN_URL"
           fi
+
+      - name: Close the failed-auto-release issue after a successful publish
+        if: env.PUBLISH_RESULT == 'success'
+        run: |
+          # The runbook's recovery for a failed Auto Release dispatch is a
+          # manual release.yml dispatch; a green publish settles that issue too.
+          set -euo pipefail
+          export title="Auto Release failed: $RELEASE_TAG"
+          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number,title --jq '[.[] | select(.title == env.title)][0].number // empty')"
+          if [ -n "$existing" ]; then
+            gh issue close "$existing" --repo "$GITHUB_REPOSITORY" --comment "Release run published $RELEASE_TAG: $RUN_URL"
+          fi

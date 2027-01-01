@@ -14,7 +14,7 @@ A green `Auto Release` run only means the GitHub release was created and the pub
 
 After publishing, `release.yml` checks the exact tagged version on the public npm registry up to 12 times, waiting 30 seconds between attempts (about 6 minutes), because npm can report the package as "being processed" for a few minutes after a successful publish. A successful run confirms that version is available.
 
-A failure in step 3 can leave a GitHub release without a matching npm version. When a `release.yml` run fails, its `report-failure` job opens (or comments on) a `Release publish failed: <tag>` issue pointing at the failed run — the dispatched run is owned by `github-actions[bot]`, so GitHub itself notifies no one and that issue is the signal. If only the post-publish verification failed, check the registry before retrying: publication may have succeeded, and npm versions cannot be republished.
+A failure in step 3 can leave a GitHub release without a matching npm version. When a `release.yml` run fails, its `report-failure` job opens (or comments on) a `Release publish failed: <tag>` issue pointing at the failed run — the dispatched run is owned by `github-actions[bot]`, so GitHub itself notifies no one and that issue is the signal. If `auto-release.yml` itself fails (including a rejected `release.yml` dispatch), no `Release` run exists to report it, so its own `report-failure` job opens (or comments on) an `Auto Release failed: <tag>` issue instead. If only the post-publish verification failed, check the registry before retrying: publication may have succeeded, and npm versions cannot be republished.
 
 ## Verify a release
 
@@ -51,14 +51,14 @@ The `npm dist-tag` and `npm deprecate` commands below run against the live npm r
 
 A failed run leaves a `Release publish failed: <tag>` issue (opened by the `report-failure` job in `release.yml`); start from that issue's link to the failed run. The issue closes itself when a later `Release` run for the same tag succeeds; if the fix shipped as a new patch version instead, close it by hand.
 
-If no `Release` run exists (including the original `v0.7.0` release), or the dispatch failed after creating the release, check that the version is absent from npm, then dispatch the publish workflow after the workflow fix has merged:
+If no `Release` run exists (including the original `v0.7.0` release), or the dispatch failed after creating the release (an `Auto Release failed: <tag>` issue is open; re-running the failed `Auto Release` run does not help, because it skips the now-existing release), check that the version is absent from npm, then dispatch the publish workflow after the workflow fix has merged:
 
 ```bash
 npm view @hivecommons/promptargs versions --json
 GH_TOKEN="$GH_TOKEN" gh workflow run release.yml --repo hivecommons/promptargs --ref main -f tag=v0.7.0
 ```
 
-Replace `v0.7.0` with the missing release tag. Run the workflow from `main` so it uses the updated workflow even for older tags; it checks out `refs/tags/<tag>` and validates that tag against the checked-out package version before publishing. Do not move or recreate the existing tag. The auto-release workflow skips existing releases, so it will not retry this publication automatically.
+Replace `v0.7.0` with the missing release tag. Run the workflow from `main` so it uses the updated workflow even for older tags; it checks out `refs/tags/<tag>` and validates that tag against the checked-out package version before publishing. Do not move or recreate the existing tag. The auto-release workflow skips existing releases, so it will not retry this publication automatically. A successful `Release` run for the tag closes the `Auto Release failed: <tag>` issue.
 
 This dispatch can only publish a version higher than everything already on npm. `release.yml` runs `npm publish` with no `--tag`, and the npm it requires (>= 11.5.1) refuses to implicitly apply `latest` to a version lower than the highest non-deprecated, non-prerelease version on the registry, so the publish step fails with `Cannot implicitly apply the "latest" tag ...` once a higher version exists. Backfilling an older missing version needs a package owner to publish it locally from the tagged checkout with an explicit non-`latest` `--tag`, then manage dist-tags as in the rollback steps above.
 

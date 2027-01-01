@@ -27,7 +27,8 @@ function stepScript(file, stepName, substitutions = {}) {
   const workflow = readWorkflow(file);
   const marker = `      - name: ${stepName}\n`;
   assert.ok(workflow.includes(marker), `${file} has no step named "${stepName}"`);
-  const step = workflow.split(marker)[1].split('\n      - ')[0];
+  // A step ends at the next step or, for a job's last step, the next job.
+  const step = workflow.split(marker)[1].split('\n      - ')[0].split(/\n(?=  \S)/)[0];
   const runMarker = '        run: |\n';
   assert.ok(step.includes(runMarker), `step "${stepName}" has no block-style run:`);
   let script = step.split(runMarker)[1].split('\n').map((line) => line.replace(/^          /, '')).join('\n');
@@ -495,3 +496,139 @@ test('release: the rollback runbook documents the failed-publish issue', () => {
   assert.match(runbook, /closes itself when a later `Release` run for the same tag succeeds/, 'rollback runbook no longer documents the auto-close');
 });
 
+
+// --- auto-release.yml: failed-auto-release notification -----------------------
+
+// If auto-release.yml fails (above all, if its release.yml dispatch fails),
+// release.yml never runs, so its report-failure job cannot fire, and later
+// Auto Release runs skip the existing release without retrying the dispatch.
+// auto-release.yml's own report-failure job is the only signal (#600).
+
+const autoFailureScript = stepScript('auto-release.yml', 'Open, update, or close the failed-auto-release issue');
+
+function autoFailureEnv(dir, { result = 'failure', tag = 'v1.2.3', dispatched = '' } = {}) {
+  return sandboxEnv(dir, {
+    RELEASE_TAG: tag,
+    DISPATCHED: dispatched,
+    RUN_URL: `https://github.com/${REPO}/actions/runs/39297110354`,
+    GITHUB_REPOSITORY: REPO,
+    TAG_RELEASE_RESULT: result,
+  });
+}
+
+const autoIssueListCall = /^issue list --repo hivecommons\/promptargs --state open --search in:title "Auto Release failed: v1\.2\.3" --json number,title --jq \[\.\[\] \| select\(\.title == env\.title\)\]\[0\]\.number \/\/ empty$/;
+
+test('auto-release: a failed run opens a new failed-auto-release issue pointing at the runbook', () => {
+  withSandbox((dir) => {
+    installIssueGhMock(dir);
+    const result = runStep(autoFailureScript, { cwd: dir, env: autoFailureEnv(dir) });
+    assert.equal(result.status, 0, result.stderr);
+    const seen = calls(dir);
+    assert.equal(seen.length, 2, `unexpected gh calls: ${seen}`);
+    assert.match(seen[0], autoIssueListCall);
+    assert.match(seen[1], /^issue create --repo hivecommons\/promptargs --title Auto Release failed: v1\.2\.3 --body auto-release\.yml did not succeed for v1\.2\.3: https:\/\/github\.com\/hivecommons\/promptargs\/actions\/runs\/39297110354\. .*nothing retries it\. Follow the "Failed publish" section of runbooks\/release-rollback\.md\.$/);
+  });
+});
+
+test('auto-release: a failed run comments on the open failed-auto-release issue instead of duplicating it', () => {
+  withSandbox((dir) => {
+    installIssueGhMock(dir, '42');
+    const result = runStep(autoFailureScript, { cwd: dir, env: autoFailureEnv(dir, { result: 'cancelled' }) });
+    assert.equal(result.status, 0, result.stderr);
+    const seen = calls(dir);
+    assert.equal(seen.length, 2, `unexpected gh calls: ${seen}`);
+    assert.match(seen[0], autoIssueListCall);
+    assert.match(seen[1], /^issue comment 42 --repo hivecommons\/promptargs --body auto-release\.yml did not succeed for v1\.2\.3: /);
+  });
+});
+
+test('auto-release: a run that failed before the version was known still opens an issue', () => {
+  withSandbox((dir) => {
+    installIssueGhMock(dir);
+    const result = runStep(autoFailureScript, { cwd: dir, env: autoFailureEnv(dir, { tag: '' }) });
+    assert.equal(result.status, 0, result.stderr);
+    const seen = calls(dir);
+    assert.equal(seen.length, 2, `unexpected gh calls: ${seen}`);
+    assert.match(seen[0], /--search in:title "Auto Release failed: unknown version" /);
+    assert.match(seen[1], /^issue create --repo hivecommons\/promptargs --title Auto Release failed: unknown version --body auto-release\.yml did not succeed for an unknown version: /);
+  });
+});
+
+test('auto-release: a successful run that dispatched the publish closes the open failed-auto-release issue', () => {
+  withSandbox((dir) => {
+    installIssueGhMock(dir, '42');
+    const result = runStep(autoFailureScript, { cwd: dir, env: autoFailureEnv(dir, { result: 'success', dispatched: 'true' }) });
+    assert.equal(result.status, 0, result.stderr);
+    const seen = calls(dir);
+    assert.equal(seen.length, 2, `unexpected gh calls: ${seen}`);
+    assert.match(seen[1], /^issue close 42 --repo hivecommons\/promptargs --comment Auto Release dispatched the npm publish: https:\/\/github\.com\/hivecommons\/promptargs\/actions\/runs\/39297110354$/);
+  });
+});
+
+test('auto-release: a successful run that skipped an existing release leaves the failed-auto-release issue open', () => {
+  withSandbox((dir) => {
+    installIssueGhMock(dir, '42');
+    const result = runStep(autoFailureScript, { cwd: dir, env: autoFailureEnv(dir, { result: 'success' }) });
+    assert.equal(result.status, 0, result.stderr);
+    const seen = calls(dir);
+    assert.equal(seen.length, 1, `unexpected gh calls: ${seen}`);
+    assert.match(seen[0], autoIssueListCall);
+  });
+});
+
+test('auto-release: the dispatch step records that it dispatched', () => {
+  const script = stepScript('auto-release.yml', 'Start npm publication', { 'github.repository': REPO });
+  withSandbox((dir) => {
+    installGhMock(dir);
+    const ok = runStep(script, { cwd: dir, env: sandboxEnv(dir, { RELEASE_TAG: 'v1.2.3' }) });
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.equal(readFileSync(join(dir, 'output'), 'utf8'), 'dispatched=true\n');
+  });
+  withSandbox((dir) => {
+    installGhMock(dir, 1);
+    const failed = runStep(script, { cwd: dir, env: sandboxEnv(dir, { RELEASE_TAG: 'v1.2.3' }) });
+    assert.notEqual(failed.status, 0);
+    assert.ok(!existsSync(join(dir, 'output')), 'a rejected dispatch must not report dispatched=true');
+  });
+});
+
+test('auto-release: report-failure runs after tag-release on every outcome with only issues: write', () => {
+  const workflow = readWorkflow('auto-release.yml');
+  const tagJob = workflow.split('\n  tag-release:\n')[1].split('\n  report-failure:\n')[0];
+  assert.match(tagJob, /^      tag: \$\{\{ steps\.version\.outputs\.tag \}\}$/m);
+  assert.match(tagJob, /^      dispatched: \$\{\{ steps\.dispatch\.outputs\.dispatched \}\}$/m);
+  assert.match(tagJob, /^      - name: Start npm publication\n        id: dispatch$/m);
+  const job = workflow.split('\n  report-failure:\n')[1];
+  assert.ok(job, 'auto-release.yml has no report-failure job');
+  assert.match(job, /^    needs: tag-release$/m);
+  assert.match(job, /^    if: \$\{\{ always\(\) \}\}$/m);
+  assert.match(job, /^    permissions:\n      issues: write\n    env:/m);
+  assert.match(job, /^      TAG_RELEASE_RESULT: \$\{\{ needs\.tag-release\.result \}\}$/m);
+  assert.match(job, /^      RELEASE_TAG: \$\{\{ needs\.tag-release\.outputs\.tag \}\}$/m);
+  assert.match(job, /^      DISPATCHED: \$\{\{ needs\.tag-release\.outputs\.dispatched \}\}$/m);
+});
+
+const autoCloseScript = stepScript('release.yml', 'Close the failed-auto-release issue after a successful publish');
+
+test('release: a successful publish closes the failed-auto-release issue for its tag', () => {
+  withSandbox((dir) => {
+    installIssueGhMock(dir, '42');
+    const result = runStep(autoCloseScript, { cwd: dir, env: failureIssueEnv(dir, 'success') });
+    assert.equal(result.status, 0, result.stderr);
+    const seen = calls(dir);
+    assert.equal(seen.length, 2, `unexpected gh calls: ${seen}`);
+    assert.match(seen[0], autoIssueListCall);
+    assert.match(seen[1], /^issue close 42 --repo hivecommons\/promptargs --comment Release run published v1\.2\.3: https:\/\/github\.com\/hivecommons\/promptargs\/actions\/runs\/39297110354$/);
+  });
+});
+
+test('release: closing the failed-auto-release issue only runs after a successful publish', () => {
+  const workflow = readWorkflow('release.yml');
+  const block = workflow.split('      - name: Close the failed-auto-release issue after a successful publish\n')[1];
+  assert.match(block, /^        if: env\.PUBLISH_RESULT == 'success'$/m);
+});
+
+test('release: the rollback runbook documents the failed-auto-release issue', () => {
+  const runbook = readFileSync(new URL('runbooks/release-rollback.md', root), 'utf8');
+  assert.match(runbook, /`Auto Release failed: <tag>`/, 'rollback runbook does not name the failed-auto-release issue title');
+});
