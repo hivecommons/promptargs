@@ -45,4 +45,4 @@ jobs:
   label-helper:
     needs: authorize
     if: needs.authorize.outputs.allowed == 'true'
-    uses: hivecommons/infra/.github/workflows/reusable-label-helper.yml@2503068c1bd6b15745de9e7b45be42ff19975195
+    uses: hivecommons/infra/.github/workflows/reusable-label-helper.yml@aee3d5a0f504340ee24e735ca759de52f78a7cf5
