@@ -13,10 +13,11 @@
 // once from the checked-in .github/rulesets/required-checks.json, and this
 // script can compare it with the matrix every night.
 //
-// WHAT IT READS. argv[1] is a file holding the response of
-// `gh api repos/{repo}/rulesets` (a JSON array). argv[2] optionally overrides
-// the ci.yml to read the expected names from (tests pass a fixture); the
-// default is the repository's own .github/workflows/ci.yml.
+// WHAT IT READS. argv[1] is a JSON array of detailed ruleset responses from
+// `gh api repos/{repo}/rulesets/{id}`. The list endpoint only returns
+// summaries. argv[2] optionally overrides the ci.yml to read the expected
+// names from (tests pass a fixture); the default is the repository's own
+// .github/workflows/ci.yml.
 //
 // VERDICTS. A ruleset counts only when it is enforced (active), targets
 // branches, and its ref_name conditions cover refs/heads/main (no conditions
@@ -62,7 +63,7 @@ try {
   inputError(`${process.argv[2]}: ${error.message}`);
 }
 if (!Array.isArray(rulesets)) {
-  inputError(`${process.argv[2]}: expected a JSON array (the GET /rulesets response), got ${typeof rulesets}`);
+  inputError(`${process.argv[2]}: expected a JSON array (the GET /rulesets/{id} responses), got ${typeof rulesets}`);
 }
 
 let expected;

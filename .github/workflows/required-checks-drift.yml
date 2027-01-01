@@ -6,10 +6,11 @@
 # administration permission, and GET /branches/{branch}/protection needs
 # one), so nothing in this repository could see the drift happen.
 #
-# WHAT RUNS: verify reads GET /repos/{repo}/rulesets, which is readable, and
-# hands the response to scripts/check-required-checks.mjs. That script
-# compares the required contexts of every active branch ruleset covering
-# main with the ubuntu legs of the ci.yml matrix (the merge-blocking names;
+# WHAT RUNS: verify lists GET /repos/{repo}/rulesets, reads every
+# GET /repos/{repo}/rulesets/{id} detail response, and hands the detailed
+# array to scripts/check-required-checks.mjs. That script compares the
+# required contexts of every active branch ruleset covering main with the
+# ubuntu legs of the ci.yml matrix (the merge-blocking names;
 # scripts/ci-matrix.test.mjs pins the matrix and the checked-in
 # .github/rulesets/required-checks.json to the same names at pull-request
 # time). Rulesets layer on top of classic branch protection — rules
@@ -47,7 +48,14 @@ jobs:
       - name: Read the live rulesets
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api "repos/${GITHUB_REPOSITORY}/rulesets" --paginate > "$RUNNER_TEMP/rulesets.json"
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/rulesets" --paginate --jq '.[].id' > "$RUNNER_TEMP/ruleset-ids"
+          : > "$RUNNER_TEMP/ruleset-details"
+          while IFS= read -r id; do
+            gh api "repos/${GITHUB_REPOSITORY}/rulesets/$id" >> "$RUNNER_TEMP/ruleset-details"
+          done < "$RUNNER_TEMP/ruleset-ids"
+          jq --slurp '.' "$RUNNER_TEMP/ruleset-details" > "$RUNNER_TEMP/rulesets.json"
 
       - name: Compare the live rulesets with the matrix
         run: node scripts/check-required-checks.mjs "$RUNNER_TEMP/rulesets.json"

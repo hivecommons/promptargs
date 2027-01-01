@@ -29,6 +29,12 @@ function reportFailureJob() {
   return job.split(/\n {2}(?=\S)/)[0];
 }
 
+function readLiveRulesetsStep() {
+  const step = verifyJob().split('      - name: Read the live rulesets\n')[1];
+  assert.ok(step, 'required-checks-drift.yml has no Read the live rulesets step');
+  return step.split(/\n {6}- name:/)[0];
+}
+
 test('required-checks: the drift guard runs nightly and on demand, never as a pull-request check', () => {
   assert.match(workflow, /^ {2}schedule:\n {4}- cron: "23 5 \* \* \*"$/m);
   assert.match(workflow, /^ {2}workflow_dispatch:$/m);
@@ -39,8 +45,67 @@ test('required-checks: verify reads the live rulesets with the workflow token an
   const job = verifyJob();
   assert.match(job, /^ {6}contents: read$/m);
   assert.match(job, /GH_TOKEN: \$\{\{ github\.token \}\}/, 'verify must use the workflow token, not a secret');
-  assert.match(job, /gh api "repos\/\$\{GITHUB_REPOSITORY\}\/rulesets" --paginate/);
+  assert.match(job, /gh api "repos\/\$\{GITHUB_REPOSITORY\}\/rulesets" --paginate --jq '\.\[\]\.id'/);
+  assert.match(job, /gh api "repos\/\$\{GITHUB_REPOSITORY\}\/rulesets\/\$id"/);
   assert.match(job, /node scripts\/check-required-checks\.mjs "\$RUNNER_TEMP\/rulesets\.json"/);
+});
+
+test('required-checks: verify replaces list summaries with detailed ruleset responses', () => {
+  const step = readLiveRulesetsStep();
+  const block = step.split('        run: |\n')[1];
+  assert.ok(block, 'Read the live rulesets has no block-style run');
+  const script = block.replace(/^ {10}/gm, '');
+  assert.doesNotMatch(script, /\$\{\{/, 'unexpanded workflow expression in the read-rulesets script');
+
+  const dir = mkdtempSync(join(tmpdir(), 'promptargs-required-checks-api-'));
+  try {
+    const log = join(dir, 'calls');
+    writeFileSync(log, '');
+    writeFileSync(
+      join(dir, 'gh'),
+      `#!/bin/bash
+printf '%s\n' "$*" >> "$MOCK_CALLS"
+case "$2" in
+  repos/hivecommons/promptargs/rulesets)
+    printf '17\\n29\\n'
+    ;;
+  repos/hivecommons/promptargs/rulesets/17)
+    printf '{"id":17,"rules":[{"type":"required_status_checks"}],"conditions":{"ref_name":{}}}\\n'
+    ;;
+  repos/hivecommons/promptargs/rulesets/29)
+    printf '{"id":29,"rules":[],"conditions":null}\\n'
+    ;;
+  *) exit 2 ;;
+esac
+`,
+      { mode: 0o755 },
+    );
+    const result = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', script], {
+      cwd: dir,
+      env: {
+        ...process.env,
+        PATH: `${dir}${delimiter}${process.env.PATH}`,
+        MOCK_CALLS: log,
+        GH_TOKEN: 'test-token',
+        GITHUB_REPOSITORY: REPO,
+        RUNNER_TEMP: dir,
+      },
+      encoding: 'utf8',
+      timeout: 10_000,
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'), [
+      `api repos/${REPO}/rulesets --paginate --jq .[].id`,
+      `api repos/${REPO}/rulesets/17`,
+      `api repos/${REPO}/rulesets/29`,
+    ]);
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'rulesets.json'), 'utf8')), [
+      { id: 17, rules: [{ type: 'required_status_checks' }], conditions: { ref_name: {} } },
+      { id: 29, rules: [], conditions: null },
+    ]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('required-checks: report-failure runs after every scheduled nightly, whatever its outcome', () => {
