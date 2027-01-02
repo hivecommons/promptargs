@@ -68,6 +68,15 @@ describe('git detectors', () => {
     it('detects the git user name', () => {
         assert.strictEqual(autodetect('user'), 'PA Tester');
     });
+    it('pins the README absolute-PATH prerequisite for git and gh (#620)', () => {
+        // The behavior itself is pinned by tool-path.test.ts ('auto-detection
+        // uses git and gh from absolute PATH entries only, not the working
+        // directory'); this keeps the README prerequisites list from drifting
+        // away from that rule the way #547 pinned the origin-remote bullet.
+        const readme = readFileSync(join(prevCwd, 'README.md'), 'utf-8');
+        assert.ok(readme.includes('must be resolvable through an absolute `PATH` entry'), 'README does not say git and gh need an absolute PATH entry');
+        assert.ok(readme.includes('[wrong-values runbook](runbooks/wrong-values.md)'), 'README does not link the wrong-values runbook for the silent-default symptom');
+    });
     it('returns undefined for branch on a detached HEAD', () => {
         // `git branch --show-current` exits 0 and prints nothing when detached;
         // that must not become an empty value that beats the template default.
