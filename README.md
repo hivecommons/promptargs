@@ -386,13 +386,13 @@ Three of these need more than a git repo:
 
 When one of these is missing, promptargs prints no warning: `promptargs env` shows the variable as `(not detected)`, and a template uses its default or prompts you. With `--no-interactive` and no default, the run fails with `Missing value for {{pr}}` (or `{{repo}}`, `{{org}}`). Pass the value as a flag, such as `--pr=123`, to skip detection.
 
-### 2. Terminal environment (any env var)
+### 2. Terminal environment (env vars)
 
-Any environment variable in your terminal is available as a template variable. Use the same name:
+Environment variables in your terminal fill template variables of the same name, except the credential exclusions at the end of this section:
 
 ```bash
-# If your terminal has DATABASE_URL and AWS_REGION set:
-promptargs "Connect to {{DATABASE_URL}} in {{AWS_REGION}}"
+# If your terminal has AWS_REGION and NODE_ENV set:
+promptargs "Deploy to {{AWS_REGION}} in {{NODE_ENV}} mode"
 ```
 
 In the **Builder UI** (`promptargs ui`), click "Show terminal env" to see all available env vars from your shell. Click any one to insert it at the cursor.

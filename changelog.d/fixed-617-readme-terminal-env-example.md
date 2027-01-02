@@ -1,0 +1,1 @@
+Fix the README's terminal-env example to use `AWS_REGION` and `NODE_ENV`: it used `{{DATABASE_URL}}`, whose typical password-bearing URL value auto-detection always refuses to expand, so the documented command failed with `Missing value for {{DATABASE_URL}}` (recurrence of #99); a drift test now pins the section's variables so a credential-carrying name cannot return. (#617)
