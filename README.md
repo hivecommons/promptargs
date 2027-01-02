@@ -611,6 +611,7 @@ The switch names `no-interactive`, `cross`, `json`, `status` and `help` are rese
 promptargs is part of [Hive Commons](https://hivecommons.dev), a family of tools for working with AI agents.
 
 - Want to contribute? See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks, and pull request guidelines.
+- Curious where this is headed? See [ROADMAP.md](ROADMAP.md) for the proposed 1.0 criteria, the host support matrix, and the non-goals.
 - Found a bug or have an idea? Open an [issue](https://github.com/hivecommons/promptargs/issues).
 - Have a question? Ask on [Discord](https://hivecommons.dev/discord), or watch the hive live on [Twitch](https://www.twitch.tv/hivecommons).
 - Want to talk to the maintainers live? Join the biweekly [Hive Commons community meeting](https://docs.hivecommons.dev/docs/community/meetings).
