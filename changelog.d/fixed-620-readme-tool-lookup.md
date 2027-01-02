@@ -1,0 +1,1 @@
+The README auto-detect prerequisites now state that `git` and `gh` must be resolvable through an absolute `PATH` entry (relative and empty entries, and on Windows the working directory, are never searched) and link the wrong-values runbook for the silent-default symptom. (#620)
