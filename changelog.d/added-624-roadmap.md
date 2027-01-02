@@ -1,0 +1,1 @@
+Added a root ROADMAP.md stating the proposed 1.0 exit criteria, the agent-host support matrix (which of Copilot, Claude Code, Codex, Gemini CLI, Goose and Bob are first-class vs best-effort) and the non-goals, linked from the README and CONTRIBUTING.md. (#624)
