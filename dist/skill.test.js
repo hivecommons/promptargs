@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SUBCOMMANDS as CLI_SUBCOMMANDS, SWITCHES as CLI_SWITCHES } from './flags.js';
+import { isSensitiveEnvName } from './autodetect.js';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..');
 const CLI = join(__dirname, 'cli.js');
@@ -257,6 +258,34 @@ test('the slash-command skill files document the SKILL.md pitfalls', () => {
         assert.ok(content.includes('Missing value for {{name}}'), `${f} should document that an unfilled blank exits 1 with Missing value for {{name}}`);
         assert.ok(content.includes('`\\,`'), `${f} should document \\, comma escaping`);
         assert.ok(content.includes('`\\\\,`'), `${f} should document \\\\, trailing-backslash escaping`);
+    }
+});
+test('README terminal-env example only uses variables auto-detection will fill', () => {
+    // #617 (recurrence of #99): the section's example once used
+    // {{DATABASE_URL}}, whose typical value is a URL with a password, which
+    // the credential-shape check in src/autodetect.ts refuses to expand — so
+    // the README's own example failed with `Missing value for
+    // {{DATABASE_URL}}`. Pin the section's example and its "common useful"
+    // list to variables that always auto-fill, so a credential-carrying name
+    // cannot re-enter either.
+    const readme = readFileSync(README, 'utf-8');
+    const section = /### 2\. Terminal environment[\s\S]*?(?=\n### |\n## )/.exec(readme);
+    assert.ok(section, 'README should keep a "### 2. Terminal environment" section');
+    const example = bashFences(section[0]).join('\n');
+    assert.ok(example.length > 0, 'the terminal-env section should show a bash example');
+    const vars = [...example.matchAll(/\{\{([A-Za-z_]\w*)\}\}/g)].map((m) => m[1]);
+    assert.ok(vars.length > 0, 'the terminal-env example should use at least one {{var}}');
+    const common = /Common useful env vars: ([^\n]+)\n/.exec(section[0]);
+    assert.ok(common, 'the terminal-env section should keep its "Common useful env vars" line');
+    for (const name of [...common[1].matchAll(/`([A-Za-z_]\w*)`/g)].map((m) => m[1]))
+        vars.push(name);
+    assert.ok(vars.length > 1, 'the terminal-env example or common list should name env vars');
+    // Variables whose typical value carries a password in a URL, so the
+    // value-shape gate refuses them whatever the name (src/autodetect.ts).
+    const credentialCarrying = ['DATABASE_URL', 'REDIS_URL', 'MONGO_URI', 'MONGO_URL', 'SENTRY_DSN'];
+    for (const name of new Set(vars)) {
+        assert.ok(!isSensitiveEnvName(name), `{{${name}}}: credential-looking names are never auto-filled, so the README must not present them as terminal-env examples`);
+        assert.ok(!credentialCarrying.includes(name), `{{${name}}}: its typical value is credential-shaped (a URL with a password), so auto-detection refuses to expand it (#617)`);
     }
 });
 test('README.md and SKILL.md list exactly the reserved subcommand names', () => {
