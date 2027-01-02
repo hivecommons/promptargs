@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import {
+  evaluate,
+  field,
+  flowList,
+  jobBlock,
+  matrixAxes,
+  matrixLegs,
+  render,
+  ubuntuCheckNames,
+} from './ci-matrix-lib.mjs';
 
 // Branch protection on main requires the checks named below. Those names are
 // produced by the `name:` expression on the build-and-test matrix job in
@@ -10,6 +20,14 @@ import { test } from 'node:test';
 // way the runner would for every matrix leg and pin the result here, so the
 // rename fails `npm test` on the PR that introduces it instead of blocking
 // every PR after it.
+//
+// The matrix side is only half the contract: the required contexts are a live
+// repository setting the CI token cannot read (GITHUB_TOKEN has no
+// administration permission), which is how #615 found `build-and-test (22)`
+// silently dropped from the setting. The readable, checkable half is the
+// checked-in ruleset definition, pinned to REQUIRED_CHECKS below; an admin
+// applies it once and the scheduled required-checks-drift.yml compares the
+// live rulesets with the matrix every night.
 
 const REQUIRED_CHECKS = ['build-and-test (22)', 'build-and-test (24)', 'build-and-test (26)'];
 const REQUIRED_OS = 'ubuntu-latest';
@@ -17,75 +35,6 @@ const REQUIRED_OS = 'ubuntu-latest';
 const root = new URL('../', import.meta.url);
 const ci = readFileSync(new URL('.github/workflows/ci.yml', root), 'utf8');
 const pkg = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'));
-
-// The job block is everything between `  build-and-test:` and the next job
-// (or end of file). Field lookups below are scoped to it so another job with
-// the same keys cannot satisfy the assertions.
-export function jobBlock(workflow, job) {
-  const start = workflow.indexOf(`\n  ${job}:\n`);
-  assert.notEqual(start, -1, `ci.yml has no job named "${job}"`);
-  const rest = workflow.slice(start + 1);
-  const next = rest.search(/\n {2}[A-Za-z0-9_-]+:\n/);
-  return next === -1 ? rest : rest.slice(0, next);
-}
-
-function field(block, key) {
-  const match = block.match(new RegExp(`^ +${key}: (.+)$`, 'm'));
-  assert.ok(match, `job has no "${key}:" field`);
-  return match[1].trim();
-}
-
-// Parses a flow-style YAML list of scalars: `[ubuntu-latest, macos-latest]`.
-export function flowList(value) {
-  const match = value.match(/^\[(.*)\]$/);
-  assert.ok(match, `expected a flow-style list, got ${value}`);
-  return match[1].split(',').map((item) => item.trim().replace(/^['"]|['"]$/g, ''));
-}
-
-export function matrixAxes(block) {
-  const matrix = block.split(/^ +matrix:\n/m)[1];
-  assert.ok(matrix, 'job has no strategy.matrix');
-  const axes = {};
-  for (const line of matrix.split('\n')) {
-    const match = line.match(/^ {8}([A-Za-z0-9_-]+): (\[.*\])$/);
-    if (!match) break;
-    axes[match[1]] = flowList(match[2]);
-  }
-  assert.ok(Object.keys(axes).length > 0, 'strategy.matrix declares no axes');
-  return axes;
-}
-
-export function matrixLegs(axes) {
-  return Object.entries(axes).reduce(
-    (legs, [axis, values]) => legs.flatMap((leg) => values.map((value) => ({ ...leg, [axis]: value }))),
-    [{}],
-  );
-}
-
-// Evaluates the subset of the GitHub expression language that ci.yml's name
-// uses: `matrix.<axis>` references, `==`/`!=` against a single-quoted
-// literal, and the `cond && 'a' || 'b'` ternary idiom. Anything else is a
-// test bug, not a silent pass.
-export function evaluate(expr, leg) {
-  const source = expr.trim();
-  const ternary = source.match(/^(.+?) && '([^']*)' \|\| '([^']*)'$/);
-  if (ternary) return evaluate(ternary[1], leg) ? ternary[2] : ternary[3];
-  const compare = source.match(/^matrix\.([A-Za-z0-9_-]+) (==|!=) '([^']*)'$/);
-  if (compare) {
-    const equal = String(leg[compare[1]]) === compare[3];
-    return compare[2] === '==' ? equal : !equal;
-  }
-  const ref = source.match(/^matrix\.([A-Za-z0-9_-]+)$/);
-  if (ref) {
-    assert.ok(ref[1] in leg, `expression references unknown matrix axis "${ref[1]}"`);
-    return String(leg[ref[1]]);
-  }
-  assert.fail(`unsupported workflow expression: ${source}`);
-}
-
-export function render(template, leg) {
-  return template.replaceAll(/\$\{\{(.*?)\}\}/g, (_, expr) => String(evaluate(expr, leg)));
-}
 
 const job = jobBlock(ci, 'build-and-test');
 const axes = matrixAxes(job);
@@ -121,6 +70,32 @@ test('ci matrix: the minimum supported Node major from package.json engines is a
   assert.ok(axes['node-version'].includes(minimum[1]));
 });
 
+// --- required-checks ruleset ---------------------------------------------------
+
+// .github/rulesets/required-checks.json is what an admin applies to make the
+// checks above merge-blocking through a repository ruleset (rulesets layer on
+// top of classic branch protection, aggregated, most restrictive wins — and
+// unlike classic protection they are readable by the CI token, so the
+// scheduled required-checks-drift.yml can verify them). If these pins and the
+// matrix disagree, the PR that changed one side without the other fails here.
+
+const ruleset = JSON.parse(readFileSync(new URL('.github/rulesets/required-checks.json', root), 'utf8'));
+
+test('required-checks ruleset requires exactly the ubuntu check names branch protection needs', () => {
+  const rule = ruleset.rules.find((r) => r.type === 'required_status_checks');
+  assert.ok(rule, 'ruleset has no required_status_checks rule');
+  const contexts = rule.parameters.required_status_checks.map((check) => check.context).sort();
+  assert.deepEqual(contexts, [...REQUIRED_CHECKS].sort());
+});
+
+test('required-checks ruleset is enforced, on main, with the up-to-date policy', () => {
+  assert.equal(ruleset.target, 'branch', 'ruleset must target branches');
+  assert.equal(ruleset.enforcement, 'active', 'ruleset must be enforced, not evaluated');
+  assert.deepEqual(ruleset.conditions.ref_name.include, ['refs/heads/main']);
+  const rule = ruleset.rules.find((r) => r.type === 'required_status_checks');
+  assert.equal(rule.parameters.strict_required_status_checks_policy, true);
+});
+
 // --- evaluator self-checks ----------------------------------------------------
 
 test('ci matrix evaluator: cartesian product covers every axis combination', () => {
@@ -137,6 +112,12 @@ test('ci matrix evaluator: references, comparisons and the ternary idiom', () =>
   assert.equal(evaluate("matrix.os != 'macos-latest'", leg), false);
   assert.equal(evaluate("matrix.os == 'ubuntu-latest' && ' linux' || ''", leg), '');
   assert.equal(evaluate("matrix.os != 'ubuntu-latest' && ' mac' || ''", leg), ' mac');
+});
+
+// check-required-checks.mjs trusts ubuntuCheckNames for the expected set, so
+// pin its composition against the same pins above.
+test('ci matrix evaluator: ubuntuCheckNames returns the pinned required checks', () => {
+  assert.deepEqual(ubuntuCheckNames(ci).sort(), [...REQUIRED_CHECKS].sort());
 });
 
 test('ci matrix evaluator: rejects unknown axes and unsupported syntax instead of guessing', () => {

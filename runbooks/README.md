@@ -11,3 +11,4 @@ Start here when something is wrong with a promptargs release or a user's prompta
 | `promptargs init` reports `EACCES` while creating `.prompts/` or writing a starter template | [template-not-found.md](template-not-found.md) |
 | A run succeeds but the prompt holds a literal pattern or `@name`, files are missing, or the run count is wrong | [wrong-values.md](wrong-values.md) |
 | The mutation nightly failed or timed out, or its tracking issue is open | [mutation-nightly-failed.md](mutation-nightly-failed.md) |
+| The required-checks drift nightly failed, or its `Required checks drifted on main` tracking issue is open | [required-checks-drift.md](required-checks-drift.md) |

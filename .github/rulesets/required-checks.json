@@ -1,0 +1,24 @@
+{
+  "name": "required-checks",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": {
+    "ref_name": {
+      "include": ["refs/heads/main"],
+      "exclude": []
+    }
+  },
+  "rules": [
+    {
+      "type": "required_status_checks",
+      "parameters": {
+        "strict_required_status_checks_policy": true,
+        "required_status_checks": [
+          { "context": "build-and-test (22)" },
+          { "context": "build-and-test (24)" },
+          { "context": "build-and-test (26)" }
+        ]
+      }
+    }
+  ]
+}

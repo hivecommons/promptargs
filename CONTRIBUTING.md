@@ -85,6 +85,8 @@ If a run succeeds but has wrong values or the wrong number of runs, see [runbook
 
 If the mutation nightly failed or timed out, or its `Mutation nightly failed` tracking issue is open, see [runbooks/mutation-nightly-failed.md](runbooks/mutation-nightly-failed.md).
 
+If the required-checks drift nightly failed, or its `Required checks drifted on main` tracking issue is open, see [runbooks/required-checks-drift.md](runbooks/required-checks-drift.md). That nightly runs `node scripts/check-required-checks.mjs` on the live repository rulesets to verify every ubuntu leg of the `build-and-test` matrix is merge-blocking on `main` — the required contexts of classic branch protection are a live setting CI cannot read, which is how #615's drift went unnoticed.
+
 ## Pull requests
 
 - Work on a feature branch; do not push directly to `main`.

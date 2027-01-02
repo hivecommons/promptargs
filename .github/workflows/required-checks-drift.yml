@@ -1,0 +1,91 @@
+# Nightly guard for the required-checks drift of #615: branch protection on
+# main had silently dropped "build-and-test (22)" — the minimum supported
+# Node leg (package.json engines >= 22) — from its required contexts, so a
+# pull request failing that leg stayed mergeable. Classic branch protection
+# is a live setting the CI token cannot read (GITHUB_TOKEN has no
+# administration permission, and GET /branches/{branch}/protection needs
+# one), so nothing in this repository could see the drift happen.
+#
+# WHAT RUNS: verify lists GET /repos/{repo}/rulesets, reads every
+# GET /repos/{repo}/rulesets/{id} detail response, and hands the detailed
+# array to scripts/check-required-checks.mjs. That script compares the
+# required contexts of every active branch ruleset covering main with the
+# ubuntu legs of the ci.yml matrix (the merge-blocking names;
+# scripts/ci-matrix.test.mjs pins the matrix and the checked-in
+# .github/rulesets/required-checks.json to the same names at pull-request
+# time). Rulesets layer on top of classic branch protection — rules
+# aggregate and the most restrictive wins — so the checked-in definition is
+# what an admin applies once (runbooks/required-checks-drift.md) to make the
+# drift harmless as well as visible.
+#
+# report-failure, scheduled only, follows mutation.yml's pattern: a red or
+# cancelled nightly opens (or comments on) a tracking issue; a green one
+# closes it. workflow_dispatch runs verify only, so a manual smoke run
+# cannot touch the issue tracker.
+name: Required checks drift
+
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Read the live rulesets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/rulesets" --paginate --jq '.[].id' > "$RUNNER_TEMP/ruleset-ids"
+          : > "$RUNNER_TEMP/ruleset-details"
+          while IFS= read -r id; do
+            gh api "repos/${GITHUB_REPOSITORY}/rulesets/$id" >> "$RUNNER_TEMP/ruleset-details"
+          done < "$RUNNER_TEMP/ruleset-ids"
+          jq --slurp '.' "$RUNNER_TEMP/ruleset-details" > "$RUNNER_TEMP/rulesets.json"
+
+      - name: Compare the live rulesets with the matrix
+        run: node scripts/check-required-checks.mjs "$RUNNER_TEMP/rulesets.json"
+
+  report-failure:
+    needs: verify
+    # Scheduled runs only, on every outcome: a success closes the tracking
+    # issue an earlier red nightly left open (same pattern as mutation.yml).
+    if: ${{ always() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      VERIFY_RESULT: ${{ needs.verify.result }}
+    steps:
+      - name: Open, update, or close the required-checks drift issue
+        run: |
+          set -euo pipefail
+          export title="Required checks drifted on main"
+          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number,title --jq '[.[] | select(.title == env.title)][0].number // empty')"
+          if [ "$VERIFY_RESULT" != success ]; then
+            body="required-checks-drift.yml nightly did not succeed: $RUN_URL. Follow runbooks/required-checks-drift.md."
+            if [ -n "$existing" ]; then
+              gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"
+            else
+              gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+            fi
+          elif [ -n "$existing" ]; then
+            gh issue close "$existing" --repo "$GITHUB_REPOSITORY" --comment "Required checks match the build-and-test matrix again: $RUN_URL"
+          fi
