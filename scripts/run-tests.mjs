@@ -80,7 +80,8 @@ export function buildNodeArgs(testFiles, argv, version = process.versions.node) 
 // view` with no timeout of their own. A slow or hung `gh` — a stalled proxy,
 // an auth prompt, no network — then stalls every test that reaches them for
 // as long as `gh` takes, and once that passes the 15 s / 30 s spawn guards in
-// ui.test.ts and cli.test.ts the suite goes red for reasons unrelated to the
+// ui.test.ts and the cli-*.test.ts files the suite goes red for reasons
+// unrelated to the
 // change under test. No test wants a real PR number, so the whole run gets a
 // `gh` that fails instantly, first on PATH; a test that needs a specific `gh`
 // behaviour prepends its own shim on top of it (see autodetect.test.ts).
