@@ -388,11 +388,11 @@ When one of these is missing, promptargs prints no warning: `promptargs env` sho
 
 ### 2. Terminal environment (any env var)
 
-Any environment variable in your terminal is available as a template variable. Use the same name:
+Most environment variables in your terminal are available as template variables. Use the same name (credential-looking names and values are excluded; see the paragraph below the list):
 
 ```bash
-# If your terminal has DATABASE_URL and AWS_REGION set:
-promptargs "Connect to {{DATABASE_URL}} in {{AWS_REGION}}"
+# If your terminal has AWS_REGION and NODE_ENV set:
+promptargs "Deploy to {{AWS_REGION}} with NODE_ENV={{NODE_ENV}}"
 ```
 
 In the **Builder UI** (`promptargs ui`), click "Show terminal env" to see all available env vars from your shell. Click any one to insert it at the cursor.
