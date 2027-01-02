@@ -75,6 +75,18 @@ describe('git detectors', () => {
     );
   });
 
+  it('README says git and gh are found only through absolute PATH entries (#620)', () => {
+    const readme = readFileSync(join(prevCwd, 'README.md'), 'utf-8');
+    assert.ok(
+      readme.includes('looked up only in the absolute entries of `PATH`'),
+      'README does not state the absolute-PATH tool lookup rule',
+    );
+    assert.ok(
+      readme.includes('[wrong-values runbook](runbooks/wrong-values.md)'),
+      'README does not link the wrong-values runbook from the auto-detect prerequisites',
+    );
+  });
+
   it('detects the git user name', () => {
     assert.strictEqual(autodetect('user'), 'PA Tester');
   });
