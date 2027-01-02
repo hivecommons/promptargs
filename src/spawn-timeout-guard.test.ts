@@ -89,7 +89,7 @@ test('findSyncSpawnCalls reports each sync spawn with its line and timeout prese
 test('testSourceFiles lists src/*.test.ts and scripts/*.test.mjs, including this file', () => {
   const files = testSourceFiles(ROOT).map(f => relative(ROOT, f));
   assert.ok(files.includes(join('src', 'spawn-timeout-guard.test.ts')), files.join('\n'));
-  assert.ok(files.includes(join('src', 'cli.test.ts')));
+  assert.ok(files.includes(join('src', 'cli-basic.test.ts')));
   assert.ok(files.some(f => f.startsWith('scripts') && f.endsWith('.test.mjs')));
   assert.ok(files.every(f => /\.test\.(ts|mjs)$/.test(f)));
 });

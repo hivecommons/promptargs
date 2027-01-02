@@ -1,0 +1,1 @@
+Split the 71 CLI-spawning tests in `cli.test.ts` into four files (`cli-basic`, `cli-templates`, `cli-iteration`, `cli-flags`) sharing `cli-test-helpers.ts`, so `node --test` runs them in parallel. (#623)
